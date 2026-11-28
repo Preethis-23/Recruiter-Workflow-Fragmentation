@@ -7,8 +7,8 @@ from recruiter_workflow.services.parser_service import extract_email_from_text
 def test_email_extraction_scenarios():
     """Test extracting emails with ligatures, envelope icons, prefixes, and obfuscation."""
     # 1. Envelope icon & ligature
-    text1 = "John Doe\nenvel✉pepreethiswarang@gmail.com\nPython Developer"
-    assert extract_email_from_text(text1) == "preethiswarang@gmail.com"
+    text1 = "John Doe\nenvel✉pealex.turner@gmail.com\nPython Developer"
+    assert extract_email_from_text(text1) == "alex.turner@gmail.com"
 
     # 2. Unicode symbols / contact prefix
     text2 = "Jane Smith 📧 Contact: jane.smith@example.org Phone: 1234567890"

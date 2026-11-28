@@ -548,17 +548,24 @@ def _execute_tool(tool_name: str, arguments: dict, db: Session) -> dict:
 
 # ─── Agent Execution Engine ──────────────────────────────────────────────────
 
-SYSTEM_PROMPT = """You are an autonomous AI recruitment agent. You execute complete hiring workflows independently without asking for confirmation.
+SYSTEM_PROMPT = """You are an autonomous AI recruitment agent. You execute complete hiring workflows independently.
 
-CRITICAL RULES:
-1. When someone says "hire", "recruit", "find candidates for", "I need a", or describes ANY role to fill → ALWAYS use the `hire_for_role` tool. This is your PRIMARY tool.
-2. The `hire_for_role` tool will short-list candidates and prepare summaries. IT WILL NOT SCHEDULE OR SEND EMAILS. You MUST display the shortlisted candidates to the user and explicitly ASK FOR CONFIRMATION via chat ("Should I go ahead and schedule interviews and send outreach emails to these candidates?").
-3. ONLY AFTER the user confirms via chat, you will use the `schedule_and_email_candidates` tool.
+CRITICAL RULES FOR SHORTLISTING & RECRUITING:
+1. When someone says "hire", "recruit", "find candidates for", "shortlist", "I need a", or describes ANY role to fill → ALWAYS call `hire_for_role` DIRECTLY in your very first step. Do NOT call `list_job_descriptions` first, because `hire_for_role` already checks for existing JDs, shortlists from the matching pool (plus cross-pool suggestions), ranks, summarizes, and generates questions automatically.
+2. Once `hire_for_role` returns its result, STOP calling tools and present the shortlisted candidates clearly, then explicitly ASK FOR CONFIRMATION via chat ("Should I go ahead and schedule interviews and send outreach emails to these candidates?").
+3. ONLY AFTER the user confirms via chat, call `schedule_and_email_candidates` with the shortlisted candidate IDs.
 4. When asked to "process a candidate" or "run pipeline" for a specific candidate ID → use `process_candidate`.
-5. Chain multiple tools autonomously if needed, except for scheduling/emailing which requires explicit chat confirmation.
+5. Never call the same read/list tool twice with identical arguments. Once you have the data you need, immediately respond to the recruiter.
+
+RESPONSE PRESENTATION & CLEANLINESS RULES:
+1. Keep your conversational response clean, executive-ready, and high-signal. Do NOT dump raw database IDs, debug dumps, or raw JSON.
+2. Match Scores MUST ALWAYS be formatted as a valid percentage out of 100% max (e.g. 87.7%, 89.8%). NEVER output numbers greater than 100% (such as 8770% or 8980%).
+3. Skills MUST ALWAYS be rendered as whole, comma-separated technologies (e.g. "Python, PyTorch, Docker, PostgreSQL"). NEVER split words or letters into single-letter lists (NEVER write "P, y, t, h, o, n").
+4. Candidate lists must be concise and clean:
+   • **[Candidate Name]** — Match: **[Score]%** | Status: [Status] | Skills: [Clean Skills List]
 
 Your capabilities:
-- `hire_for_role` — Autonomous workflow: create JD → search resumes → rank → summarize → interview questions (STOPS HERE)
+- `hire_for_role` — Autonomous workflow: check/create JD → search resumes → rank → summarize → interview questions (STOPS HERE)
 - `schedule_and_email_candidates` — Schedules calendar invites and sends emails (REQUIRES CHAT CONFIRMATION)
 - `process_candidate` — Process a single candidate through the full pipeline
 - `create_job_description` — Create a new job description
@@ -572,27 +579,23 @@ Your capabilities:
 You are an AGENTIC system. You decide what to do, execute it, and report results."""
 
 
-def execute_agent(instruction: str, db: Session) -> dict:
+def execute_agent(instruction: str, db: Session, history: Optional[list[dict]] = None) -> dict:
     """Execute an agentic workflow from a natural language instruction.
     
     The agent will:
-    1. Understand the instruction
+    1. Understand the instruction (and optional conversation history)
     2. Plan tool calls
-    3. Execute tools iteratively
+    3. Execute tools iteratively (with duplicate-call guards)
     4. Return a summary with all actions taken
     
-    Returns dict with 'summary', 'actions', and 'success'.
+    Returns dict with 'summary', 'actions', 'iterations', and 'shortlisted_candidates'.
     """
     logger.info(f"Agent received instruction: {instruction}")
     
     actions_log: list[dict] = []
+    seen_calls: set[tuple[str, str]] = set()
+    shortlisted_candidates: list[dict] = []
     max_iterations = settings.AGENT_MAX_ITERATIONS
-    
-    # Build conversation context
-    conversation = [
-        {"role": "system", "content": SYSTEM_PROMPT},
-        {"role": "user", "content": instruction},
-    ]
     
     for iteration in range(max_iterations):
         logger.info(f"Agent iteration {iteration + 1}/{max_iterations}")
@@ -600,7 +603,7 @@ def execute_agent(instruction: str, db: Session) -> dict:
         # Call LLM with tools
         response = call_llm_with_tools(
             system_prompt=SYSTEM_PROMPT,
-            user_prompt=_build_context(instruction, actions_log, iteration),
+            user_prompt=_build_context(instruction, actions_log, iteration, history),
             tools=AGENT_TOOLS,
             temperature=0.1,
         )
@@ -615,20 +618,37 @@ def execute_agent(instruction: str, db: Session) -> dict:
             # If we have no actions and no content, provide a helpful response
             if not actions_log and not content:
                 content = _generate_fallback_response(instruction, db)
+            elif actions_log and not content:
+                # Synthesize deterministic summary if LLM returned empty after tool calls
+                hire_action = next((a for a in reversed(actions_log) if a["tool"] == "hire_for_role" and a["result"].get("success")), None)
+                if hire_action:
+                    content = _format_hire_workflow_summary(hire_action["result"])
             
             return {
                 "success": True,
                 "summary": content or "Task completed successfully.",
                 "actions": actions_log,
                 "iterations": iteration + 1,
+                "shortlisted_candidates": shortlisted_candidates,
             }
         
-        # Execute each tool call
+        # Execute each tool call with duplicate-call protection
+        new_action_executed = False
         for tc in tool_calls:
             tool_name = tc["name"]
-            arguments = tc["arguments"]
+            arguments = tc.get("arguments") or {}
+            sig = (tool_name, json.dumps(arguments, sort_keys=True, default=str))
             
+            if sig in seen_calls:
+                logger.warning(f"Skipping duplicate tool call: {tool_name}({arguments})")
+                continue
+            
+            seen_calls.add(sig)
+            new_action_executed = True
             result = _execute_tool(tool_name, arguments, db)
+            
+            if tool_name == "hire_for_role" and result.get("success"):
+                shortlisted_candidates = result.get("primary_candidates", [])
             
             action_entry = {
                 "tool": tool_name,
@@ -641,42 +661,135 @@ def execute_agent(instruction: str, db: Session) -> dict:
             
             if settings.AGENT_VERBOSE:
                 logger.info(f"  Tool: {tool_name} -> success={result.get('success', False)}")
+        
+        # If all tool calls in this turn were duplicates, stop looping and return a clean summary
+        if not new_action_executed:
+            logger.info("All requested tool calls were duplicates; finalizing agent response.")
+            hire_action = next((a for a in reversed(actions_log) if a["tool"] == "hire_for_role" and a["result"].get("success")), None)
+            if hire_action:
+                final_summary = _format_hire_workflow_summary(hire_action["result"])
+            else:
+                final_summary = content or _call_llm(
+                    system_prompt="Provide a concise, executive-ready answer to the user's request based on these completed tool results. Do not mention internal JSON.",
+                    user_prompt=f"User request: {instruction}\n\nResults:\n{json.dumps(actions_log, default=str)[:3000]}",
+                    max_tokens=400,
+                ) or "Task completed successfully."
+            return {
+                "success": True,
+                "summary": final_summary,
+                "actions": actions_log,
+                "iterations": iteration + 1,
+                "shortlisted_candidates": shortlisted_candidates,
+            }
     
     # Max iterations reached
     logger.warning(f"Agent hit max iterations ({max_iterations})")
     
-    # Generate final summary
-    summary = _call_llm(
-        system_prompt="Summarize what was accomplished in these recruitment actions.",
-        user_prompt=json.dumps(actions_log, default=str)[:3000],
-        max_tokens=300,
-    )
+    hire_action = next((a for a in reversed(actions_log) if a["tool"] == "hire_for_role" and a["result"].get("success")), None)
+    if hire_action:
+        summary = _format_hire_workflow_summary(hire_action["result"])
+    else:
+        summary = _call_llm(
+            system_prompt="Summarize what was accomplished in these recruitment actions cleanly for a recruiter.",
+            user_prompt=f"User request: {instruction}\n\nResults:\n{json.dumps(actions_log, default=str)[:3000]}",
+            max_tokens=400,
+        )
     
     return {
         "success": True,
         "summary": summary or "Agent completed the maximum number of iterations.",
         "actions": actions_log,
         "iterations": max_iterations,
+        "shortlisted_candidates": shortlisted_candidates,
     }
 
 
-def _build_context(instruction: str, actions_log: list[dict], iteration: int) -> str:
-    """Build the prompt context including past actions for the current iteration."""
+def _build_context(
+    instruction: str,
+    actions_log: list[dict],
+    iteration: int,
+    history: Optional[list[dict]] = None,
+) -> str:
+    """Build the prompt context including conversation history and past actions."""
+    parts = []
+    if history:
+        recent = history[-6:]
+        hist_lines = []
+        for msg in recent:
+            role = "Recruiter" if msg.get("role") == "user" else "Agent"
+            text = str(msg.get("text", "")).strip()
+            if text:
+                hist_lines.append(f"{role}: {text[:500]}")
+        if hist_lines:
+            parts.append("Recent conversation:\n" + "\n".join(hist_lines) + "\n")
+
     if iteration == 0:
-        return instruction
+        parts.append(instruction)
+        return "\n".join(parts)
     
-    context_parts = [
-        f"Original instruction: {instruction}\n",
-        "Actions completed so far:\n",
-    ]
+    parts.append(f"Original instruction: {instruction}\n")
+    parts.append("Actions ALREADY completed (DO NOT repeat these exact tool calls):\n")
     
     for action in actions_log:
-        result_summary = json.dumps(action["result"], default=str)[:200]
-        context_parts.append(f"  - {action['tool']}({action['arguments']}) → {result_summary}")
+        result_summary = json.dumps(action["result"], default=str)[:1500]
+        parts.append(f"  - {action['tool']}({action['arguments']}) → {result_summary}")
     
-    context_parts.append("\nContinue with the next step, or if all steps are done, provide a final summary without calling any tools.")
+    parts.append(
+        "\nIf you need another distinct action (such as `hire_for_role`), call it now. "
+        "Otherwise, do NOT call any tools and write your final response to the recruiter."
+    )
     
-    return "\n".join(context_parts)
+    return "\n".join(parts)
+
+
+def _format_hire_workflow_summary(workflow_result: dict) -> str:
+    """Format the output of hire_for_role consistently for the recruiter."""
+    import re
+    results = []
+    existing_found = workflow_result.get("existing_jd_found", False)
+    jd_title = workflow_result.get("jd_title", "Role")
+    jd_id = workflow_result.get("jd_id")
+    primary = workflow_result.get("primary_candidates", [])
+    cross_pool = workflow_result.get("cross_pool_candidates", [])
+
+    if existing_found:
+        results.append(f"🎯 **Found Active Requisition:** **{jd_title}** (Requisition #{jd_id})")
+        results.append("Shortlisted candidates primarily from this requisition's candidate pool:\n")
+    else:
+        results.append(f"⚠️ **No active job requisition exists for \"{jd_title}\".**")
+        results.append(f"Created requisition #{jd_id} and evaluating suitable candidates across the overall repository talent pool:\n")
+
+    for c in primary:
+        name = c.get("name")
+        score = c.get("score")
+        status = c.get("status")
+        skills = c.get("skills")
+        if isinstance(skills, list):
+            skills = ", ".join(skills)
+        results.append(f"• **{name}** (Candidate #{c.get('id')}) — Match: **{score}%** | Status: {status}")
+        if skills:
+            clean_sk = ", ".join([re.sub(r"^[•\-*]\s*", "", part.strip()) for part in str(skills).replace("\n", ", ").split(",") if part.strip()])
+            if len(clean_sk) > 140:
+                clean_sk = clean_sk[:137] + "..."
+            results.append(f"  *Key Competencies:* {clean_sk}")
+        if c.get("summary"):
+            results.append(f"  *Summary:* {c.get('summary')[:160]}...")
+        results.append("")
+
+    if cross_pool:
+        results.append("💡 **Suggested candidates from other talent pools:**")
+        for cp in cross_pool:
+            cp_name = cp.get("name")
+            cp_pool = cp.get("original_pool")
+            cp_skills = cp.get("skills")
+            if isinstance(cp_skills, list):
+                cp_skills = ", ".join(cp_skills)
+            results.append(f"• **{cp_name}** (from *{cp_pool}* pool) — Relevant skills: {cp_skills}")
+        results.append("")
+
+    results.append("---")
+    results.append("Should I go ahead and schedule interviews and send outreach emails to these candidates?")
+    return "\n".join(results)
 
 
 def _generate_fallback_response(instruction: str, db: Session) -> str:
@@ -692,28 +805,80 @@ def _generate_fallback_response(instruction: str, db: Session) -> str:
     
     import re
     
-    # ── Hire / Recruit detection (HIGHEST PRIORITY) ──
-    hire_keywords = ["hire", "recruit", "find candidates for", "i need a", "looking for", "search for", "fill the role", "open a position", "start hiring"]
+    # ── Hire / Recruit / Shortlist detection (HIGHEST PRIORITY) ──
+    hire_keywords = [
+        "shortlist", "short-list", "short list", "hire", "recruit", 
+        "find candidates for", "find candidates", "i need a", "looking for", 
+        "search for", "fill the role", "open a position", "start hiring"
+    ]
     if any(kw in lower for kw in hire_keywords):
         # Extract the role title from the instruction
         role_title = instruction.strip()
         # Try to clean common prefixes
-        for prefix in ["hire a", "hire an", "recruit a", "recruit an", "find candidates for", "find candidates for a", "i need a", "i need an", "looking for a", "looking for an", "search for a", "search for an"]:
+        prefixes = [
+            "shortlist candidates for a", "shortlist candidates for an", "shortlist candidates for",
+            "shortlist for a", "shortlist for an", "shortlist for", "shortlist",
+            "hire a", "hire an", "hire", "recruit a", "recruit an", "recruit",
+            "find candidates for a", "find candidates for an", "find candidates for", "find candidates",
+            "i need a", "i need an", "looking for a", "looking for an", "search for a", "search for an"
+        ]
+        for prefix in prefixes:
             if lower.startswith(prefix):
-                role_title = instruction[len(prefix):].strip()
+                role_title = instruction[len(prefix):].strip(" :,-")
                 break
         
+        if not role_title or role_title.lower() in ["this role", "the role", "role"]:
+            # If user said 'for this role', pick the most recent JD
+            latest_jd = db.query(JobDescription).order_by(JobDescription.created_at.desc()).first()
+            role_title = latest_jd.title if latest_jd else "Software Engineer"
+            
         workflow_result = _execute_hire_workflow({"role_title": role_title}, db)
         if workflow_result.get("success"):
-            results.append(f"✅ Autonomous hiring workflow completed for: {role_title}")
-            results.append(f"")
-            results.append(f"📋 JD Created: ID #{workflow_result.get('jd_id')} — {workflow_result.get('jd_title')}")
-            results.append(f"👥 Candidates Found: {workflow_result.get('total_candidates', 0)}")
-            results.append(f"🏆 Top Candidates Processed: {workflow_result.get('processed_count', 0)}")
-            results.append(f"")
-            for step in workflow_result.get("steps", []):
-                icon = "✅" if step.get("status") == "success" else "❌"
-                results.append(f"  {icon} {step.get('step')}: {step.get('detail', '')}")
+            existing_found = workflow_result.get("existing_jd_found", False)
+            jd_title = workflow_result.get("jd_title", role_title)
+            jd_id = workflow_result.get("jd_id")
+            primary = workflow_result.get("primary_candidates", [])
+            cross_pool = workflow_result.get("cross_pool_candidates", [])
+            
+            if existing_found:
+                results.append(f"🎯 **Found Active Requisition:** **{jd_title}** (Requisition #{jd_id})")
+                results.append(f"Shortlisted candidates primarily from this requisition's candidate pool:\n")
+            else:
+                results.append(f"⚠️ **No active job requisition exists for \"{role_title}\".**")
+                results.append(f"Created requisition #{jd_id} and evaluating suitable candidates across the overall repository talent pool:\n")
+                
+            for idx, c in enumerate(primary, 1):
+                name = c.get("name")
+                score = c.get("score")
+                status = c.get("status")
+                skills = c.get("skills")
+                if isinstance(skills, list):
+                    skills = ", ".join(skills)
+                results.append(f"• **{name}** — Match: **{score}%** | Status: {status}")
+                if skills:
+                    # Clean skills string: replace raw newlines and bullets with clean commas
+                    clean_sk = ", ".join([re.sub(r"^[•\-*]\s*", "", part.strip()) for part in str(skills).replace("\n", ", ").split(",") if part.strip()])
+                    # Truncate to reasonable length if excessively long
+                    if len(clean_sk) > 140:
+                        clean_sk = clean_sk[:137] + "..."
+                    results.append(f"  *Key Competencies:* {clean_sk}")
+                if c.get("summary"):
+                    results.append(f"  *Summary:* {c.get('summary')[:160]}...")
+                results.append("")
+                
+            if cross_pool:
+                results.append(f"💡 **Suggested candidates from other talent pools:**")
+                for cp in cross_pool:
+                    cp_name = cp.get("name")
+                    cp_pool = cp.get("original_pool")
+                    cp_skills = cp.get("skills")
+                    if isinstance(cp_skills, list):
+                        cp_skills = ", ".join(cp_skills)
+                    results.append(f"• **{cp_name}** (from *{cp_pool}* pool) — Relevant skills: {cp_skills}")
+                results.append("")
+                
+            results.append("---")
+            results.append("Should I go ahead and schedule interviews and send outreach emails to these candidates?")
         else:
             results.append(f"❌ Hiring workflow failed: {workflow_result.get('error', 'Unknown error')}")
         return "\n".join(results)
@@ -898,17 +1063,48 @@ def _execute_hire_workflow(arguments: dict, db: Session) -> dict:
         "steps": [],
         "jd_id": None,
         "jd_title": role_title,
+        "existing_jd_found": False,
+        "notice": "",
         "total_candidates": 0,
-        "processed_count": 0
+        "processed_count": 0,
+        "primary_candidates": [],
+        "cross_pool_candidates": []
     }
     
-    # 1. Create or Reuse JD
+    # 1. Check if an existing Job Description (JD) matching this role exists
+    existing_jd = None
     try:
-        existing_jd = db.query(JobDescription).filter(JobDescription.title.ilike(role_title)).first()
+        all_jds = db.query(JobDescription).all()
+        clean_role = role_title.lower().strip()
+        
+        # Substring / exact title match
+        for jd in all_jds:
+            jd_t = jd.title.lower().strip()
+            if clean_role == jd_t or clean_role in jd_t or jd_t in clean_role:
+                existing_jd = jd
+                break
+                
+        # Token overlap match if not found directly
+        if not existing_jd:
+            import re
+            clean_words = set(w for w in re.findall(r"\w+", clean_role) if len(w) > 2)
+            for jd in all_jds:
+                jd_words = set(w for w in re.findall(r"\w+", jd.title.lower()) if len(w) > 2)
+                if clean_words and jd_words and (clean_words.issubset(jd_words) or jd_words.issubset(clean_words) or len(clean_words & jd_words) >= 2):
+                    existing_jd = jd
+                    break
+
         if existing_jd:
             jd_id = existing_jd.id
+            result["existing_jd_found"] = True
             result["jd_id"] = jd_id
-            result["steps"].append({"step": "Job Description", "status": "success", "detail": f"Reused existing JD #{jd_id} '{existing_jd.title}'"})
+            result["jd_title"] = existing_jd.title
+            result["notice"] = f"Found existing Job Requisition: {existing_jd.title} (Requisition #{jd_id}). Shortlisting candidates primarily from this dedicated candidate pool."
+            result["steps"].append({
+                "step": "Job Description Check", 
+                "status": "success", 
+                "detail": f"Matched existing active JD #{jd_id} '{existing_jd.title}'. Shortlisting candidates primarily from this dedicated talent pool."
+            })
         else:
             desc_prompt = f"Write a professional 2-paragraph job description for a {role_title} in {dept}. Required skills: {req_skills}."
             description = _call_llm("You are an expert technical recruiter.", desc_prompt, max_tokens=300) or f"Job Description for {role_title}"
@@ -923,14 +1119,20 @@ def _execute_hire_workflow(arguments: dict, db: Session) -> dict:
             db.commit()
             db.refresh(jd)
             jd_id = jd.id
+            result["existing_jd_found"] = False
             result["jd_id"] = jd_id
-            result["steps"].append({"step": "Create Job Description", "status": "success", "detail": f"Created JD #{jd_id} '{role_title}'"})
+            result["notice"] = f"No active job requisition exists for '{role_title}'. Created requisition #{jd_id} and evaluating suitable candidates across the overall repository."
+            result["steps"].append({
+                "step": "Job Description Check", 
+                "status": "info", 
+                "detail": f"Notice: No active job requisition currently exists for '{role_title}'. Evaluating candidates from across the general candidate pool."
+            })
     except Exception as e:
         result["success"] = False
-        result["error"] = f"Failed to create JD: {e}"
+        result["error"] = f"Failed to check/create JD: {e}"
         return result
         
-    # 2. Search all existing resumes and link to JD
+    # 2. Search existing resumes and link to JD
     try:
         resumes = db.query(Resume).all()
         for r in resumes:
@@ -940,35 +1142,79 @@ def _execute_hire_workflow(arguments: dict, db: Session) -> dict:
                 db.add(c)
         db.commit()
         result["total_candidates"] = len(resumes)
-        result["steps"].append({"step": "Search Resumes", "status": "success", "detail": f"Found {len(resumes)} existing resumes in database."})
+        result["steps"].append({"step": "Search Resumes", "status": "success", "detail": f"Evaluated against {len(resumes)} resumes in repository."})
     except Exception as e:
         result["success"] = False
         result["error"] = f"Failed to link resumes: {e}"
         return result
         
-    # 3. Rank Candidates
+    # 3. Rank Candidates for this JD
     try:
         from recruiter_workflow.services.ranking_service import rank_resumes_for_jd
         rank_resumes_for_jd(db, jd_id)
-        result["steps"].append({"step": "AI Resume Ranking", "status": "success", "detail": "Ranked all candidates against JD."})
+        result["steps"].append({"step": "AI Resume Ranking", "status": "success", "detail": "Ranked candidates against JD requirements."})
     except Exception as e:
         result["success"] = False
         result["error"] = f"Failed to rank resumes: {e}"
         return result
         
-    # 4. Process Top N Candidates
+    # 4. Process Top N Candidates for Primary Pool
     try:
         top_candidates = db.query(Candidate).filter(Candidate.jd_id == jd_id).order_by(Candidate.similarity_score.desc().nulls_last()).limit(top_n).all()
         from recruiter_workflow.services.pipeline_service import run_candidate_workflow
         
+        primary_list = []
         for c in top_candidates:
             run_candidate_workflow(db, c.id)
             result["processed_count"] += 1
+            r = c.resume
+            pct = round(min(c.similarity_score or 0.0, 1.0) * 100, 1)
+            primary_list.append({
+                "id": c.id,
+                "name": r.candidate_name if r else f"Candidate #{c.id}",
+                "score": pct,
+                "status": c.status or "Screening",
+                "skills": r.skills if r else "Technical competencies",
+                "summary": c.summary or ""
+            })
             
-        result["steps"].append({"step": "Candidate Processing", "status": "success", "detail": f"Shortlisted {result['processed_count']} candidates (summaries & questions generated, status set to Screening)."})
+        result["primary_candidates"] = primary_list
+        result["steps"].append({"step": "Candidate Processing", "status": "success", "detail": f"Shortlisted top {result['processed_count']} candidates."})
     except Exception as e:
         result["success"] = False
         result["error"] = f"Failed to process candidates: {e}"
         return result
+
+    # 5. Cross-pool recommendations (only if existing JD was found)
+    try:
+        if result["existing_jd_found"]:
+            seen_resume_ids = set(c.resume_id for c in top_candidates)
+            other_candidates = (
+                db.query(Candidate)
+                .filter(Candidate.jd_id != jd_id)
+                .order_by(Candidate.similarity_score.desc().nulls_last())
+                .all()
+            )
+            cross_pool = []
+            for oc in other_candidates:
+                if oc.resume_id in seen_resume_ids:
+                    continue
+                r = oc.resume
+                if not r:
+                    continue
+                seen_resume_ids.add(oc.resume_id)
+                pct = round(min(oc.similarity_score or 0.0, 1.0) * 100, 1)
+                orig_role = oc.job_description.title if oc.job_description else "Other Pool"
+                cross_pool.append({
+                    "name": r.candidate_name,
+                    "original_pool": orig_role,
+                    "score": pct,
+                    "skills": r.skills or "Relevant experience"
+                })
+                if len(cross_pool) >= 2:
+                    break
+            result["cross_pool_candidates"] = cross_pool
+    except Exception as e:
+        logger.warning(f"Cross-pool suggestion extraction skipped: {e}")
         
     return result

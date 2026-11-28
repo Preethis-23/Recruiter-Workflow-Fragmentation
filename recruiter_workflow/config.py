@@ -46,8 +46,12 @@ class Settings(BaseSettings):
     RATE_LIMIT: int = 100
     RATE_LIMIT_WINDOW: int = 60
     
-    # LLM Provider: "openai" or "ollama"
-    LLM_PROVIDER: str = "ollama"
+    # LLM Provider: "openai", "ollama", or "gemini"
+    LLM_PROVIDER: str = "gemini"
+    
+    # Gemini settings
+    GEMINI_API_KEY: Optional[str] = None
+    GEMINI_MODEL: str = "gemini-3-flash-preview"
     
     # OpenAI (or compatible, e.g. OpenRouter) settings
     OPENAI_API_KEY: Optional[str] = None

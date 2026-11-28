@@ -52,7 +52,9 @@ def run_candidate_workflow(db: Session, candidate_id: int) -> dict:
     # ─── Step 2: Generate Explainable Match Score ───
     if not candidate.explanation:
         logger.info(f"Generating match score explanation for candidate {candidate_id}")
-        score_pct = int(candidate.similarity_score * 100)
+        score_val = candidate.similarity_score or 0.0
+        score_pct = round(score_val * 100 if score_val <= 1.0 else score_val, 1)
+        score_pct = max(0.0, min(100.0, score_pct))
         explanation_prompt = (
             f"Write a clear, professional, and explainable summary (2-3 sentences) explaining why candidate "
             f"'{resume.candidate_name}' received a match score of {score_pct}% for the role '{jd.title}' "
@@ -72,7 +74,27 @@ def run_candidate_workflow(db: Session, candidate_id: int) -> dict:
     # ─── Step 3: Generate Summary ───
     if not candidate.summary:
         logger.info(f"Generating candidate summary for candidate {candidate_id}")
-        summary = generate_summary(resume.raw_text, jd_text)
+        score_val = candidate.similarity_score or 0.0
+        score_pct = round(score_val * 100 if score_val <= 1.0 else score_val, 1)
+        score_pct = max(0.0, min(100.0, score_pct))
+        
+        fit_tier = "Strong Fit" if score_pct >= 75 else ("Moderate Fit" if score_pct >= 50 else "Potential / Developmental Fit")
+        summary_prompt = (
+            f"Candidate: {resume.candidate_name}\n"
+            f"Target Role: {jd.title}\n"
+            f"Match Score: {score_pct}%\n"
+            f"Alignment Tier: {fit_tier}\n\n"
+            f"Write a concise, professional 3-sentence executive summary reflecting the actual match score ({score_pct}%). "
+            f"Do not claim a 'strong fit' if the score is low. Accurately state verified skills, gaps, and relevance to the role."
+        )
+        summary = _call_llm(
+            system_prompt="You are an objective recruiting analyst providing evidence-based candidate summaries calibrated directly to their similarity score.",
+            user_prompt=summary_prompt,
+            max_tokens=300,
+            temperature=0.2
+        )
+        if not summary:
+            summary = generate_summary(resume.raw_text, jd_text)
         candidate.summary = summary
         db.flush()
         

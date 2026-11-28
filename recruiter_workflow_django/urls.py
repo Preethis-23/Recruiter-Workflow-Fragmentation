@@ -11,6 +11,8 @@ urlpatterns = [
     path('resumes/', views.resumes_collection, name='resumes_collection'),
     path('resumes/<int:resume_id>', views.resume_detail, name='resume_detail'),
     path('resumes/<int:resume_id>/', views.resume_detail, name='resume_detail_slash'),
+    path('resumes/<int:resume_id>/file', views.resume_file_download, name='resume_file_download'),
+    path('resumes/<int:resume_id>/file/', views.resume_file_download, name='resume_file_download_slash'),
     path('resumes/upload', views.resume_upload, name='resume_upload'),
     path('resumes/upload/', views.resume_upload, name='resume_upload_slash'),
     path('resumes/upload-path', views.resume_upload_path, name='resume_upload_path'),
@@ -28,6 +30,8 @@ urlpatterns = [
     path('candidates/rank/<int:jd_id>/', views.candidate_rank, name='candidate_rank_slash'),
     path('candidates/<int:candidate_id>/summary', views.candidate_summary, name='candidate_summary'),
     path('candidates/<int:candidate_id>/summary/', views.candidate_summary, name='candidate_summary_slash'),
+    path('candidates/suggest-role', views.candidate_suggest_role, name='candidate_suggest_role'),
+    path('candidates/suggest-role/', views.candidate_suggest_role, name='candidate_suggest_role_slash'),
 
     # Stages
     path('stages/candidate/<int:candidate_id>', views.stages_by_candidate, name='stages_by_candidate'),
@@ -44,8 +48,12 @@ urlpatterns = [
     # Interview Questions
     path('interview/questions/<int:candidate_id>', views.interview_questions, name='interview_questions'),
     path('interview/questions/<int:candidate_id>/', views.interview_questions, name='interview_questions_slash'),
+    path('candidates/<int:candidate_id>/interview-questions', views.interview_questions, name='candidate_interview_questions'),
+    path('candidates/<int:candidate_id>/interview-questions/', views.interview_questions, name='candidate_interview_questions_slash'),
 
     # Meetings
+    path('meetings/', views.meetings_collection, name='meetings_collection'),
+    path('meetings', views.meetings_collection, name='meetings_collection_noslash'),
     path('meetings/candidate/<int:candidate_id>', views.meetings_by_candidate, name='meetings_by_candidate'),
     path('meetings/candidate/<int:candidate_id>/', views.meetings_by_candidate, name='meetings_by_candidate_slash'),
     path('meetings/<int:meeting_id>', views.meeting_detail, name='meeting_detail'),

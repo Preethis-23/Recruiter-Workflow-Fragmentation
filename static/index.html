@@ -3,19 +3,19 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Recruiter AI Workspace</title>
+    <title>Recruitment Platform</title>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="/style.css?v=3.0">
+    <link rel="stylesheet" href="/style.css?v=9.0">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 </head>
 <body>
     <div class="app-container">
         <!-- Sidebar -->
-        <nav class="sidebar glass-panel">
+        <nav class="sidebar glass-panel initial-peek">
             <div class="sidebar-header">
                 <div class="logo">
-                    <i class="fa-solid fa-robot"></i>
-                    <span>RecruitAI</span>
+                    <i class="fa-solid fa-layer-group"></i>
+                    <span>Recruitment Platform</span>
                 </div>
             </div>
             
@@ -32,6 +32,10 @@
                     <i class="fa-solid fa-users"></i>
                     <span>Candidates</span>
                 </li>
+                <li data-view="calendar">
+                    <i class="fa-solid fa-calendar-days"></i>
+                    <span>Calendar</span>
+                </li>
                 <li data-view="agent">
                     <i class="fa-solid fa-wand-magic-sparkles"></i>
                     <span>Agent Console</span>
@@ -42,126 +46,352 @@
                 </li>
             </ul>
 
-            <div class="sidebar-footer">
-                <div class="status-indicator">
-                    <span class="dot"></span>
-                    <span id="api-status">Connecting...</span>
-                </div>
+            <!-- OS Taskbar Edge Dock Indicator -->
+            <div class="sidebar-dock-indicator" title="Hover to view navigation">
+                <div class="sidebar-dock-handle"></div>
             </div>
         </nav>
 
         <!-- Main Content Area -->
         <main class="main-content">
+            <!-- Global Brand Topbar -->
+            <div class="main-global-brand">
+                <div class="logo">
+                    <i class="fa-solid fa-layer-group"></i>
+                    <span>Recruitment Platform</span>
+                </div>
+            </div>
             
-            <!-- Dashboard View -->
+            <!-- Dashboard / Job Descriptions View -->
             <section id="view-dashboard" class="view-section active">
-                <header class="section-header">
-                    <h1>Job Descriptions</h1>
-                    <button class="btn btn-primary" onclick="showCreateJDModal()">
-                        <i class="fa-solid fa-plus"></i> New JD
-                    </button>
+                <header class="section-header-clean">
+                    <div>
+                        <h1 class="view-title">Open Roles</h1>
+                        <p class="view-subtitle">Track requisitions, required skills, and candidate pipelines.</p>
+                    </div>
+                    <div class="view-header-right">
+                        <span class="count-badge" id="stats-active-jds-pill">0 Roles</span>
+                        <button class="btn-primary" onclick="showCreateJDModal()">
+                            <i class="fa-solid fa-plus"></i> New role
+                        </button>
+                    </div>
                 </header>
-                <div class="grid-container" id="jd-grid">
-                    <!-- Dynamic JD Cards will appear here -->
-                    <div class="loading-spinner"><i class="fa-solid fa-circle-notch fa-spin"></i> Loading...</div>
+
+                <!-- Clean Toolbar -->
+                <div class="toolbar-clean mb-4">
+                    <div class="search-clean-wrapper">
+                        <i class="fa-solid fa-magnifying-glass search-icon"></i>
+                        <input type="text" id="jd-search-input" class="search-clean" placeholder="Search roles or skills..." oninput="filterJDs()">
+                    </div>
+                    <div class="toolbar-clean-selects">
+                        <select id="jd-department-filter" class="select-clean" onchange="filterJDs()">
+                            <option value="">All Departments</option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- Roles Grid -->
+                <div class="roles-grid" id="jd-grid">
+                    <div class="loading-spinner"><i class="fa-solid fa-circle-notch fa-spin"></i> Loading roles...</div>
                 </div>
             </section>
 
             <!-- Resumes View -->
             <section id="view-resumes" class="view-section">
-                <header class="section-header">
-                    <h1>Resume Repository</h1>
-                </header>
-                
-                <div class="upload-zone glass-panel" id="upload-zone">
-                    <i class="fa-solid fa-cloud-arrow-up fa-3x"></i>
-                    <h3>Drag & Drop Resumes</h3>
-                    <p>Supported formats: PDF, DOCX (max 5MB)</p>
-                    <div style="margin: 15px 0;">
-                        <label for="upload-jd-select" style="display: block; margin-bottom: 5px; font-weight: 500; font-size: 0.9rem;">Assign to Target Role (Required):</label>
-                        <select id="upload-jd-select" class="glass-input" style="max-width: 300px; margin: 0 auto; display: block;" required>
-                            <option value="" disabled selected>Select Job Description...</option>
-                        </select>
+                <header class="section-header-clean">
+                    <div>
+                        <h1 class="view-title">Resume Repository</h1>
+                        <p class="view-subtitle">Central CV repository. Inspect parsed candidate credentials and view uploaded resumes.</p>
                     </div>
-                    <input type="file" id="resume-upload-input" accept=".pdf,.docx" multiple hidden>
-                    <button class="btn btn-secondary" onclick="document.getElementById('resume-upload-input').click()">Browse Files</button>
-                    <p id="upload-status" class="mt-2" style="font-size: 0.875rem; color: var(--text-muted);"></p>
+                    <div class="view-header-right">
+                        <span class="count-badge" id="resumes-count-badge">0 Resumes</span>
+                        <button class="btn-icon-subtle" onclick="loadResumes()" title="Refresh resume repository">
+                            <i class="fa-solid fa-arrows-rotate"></i>
+                        </button>
+                    </div>
+                </header>
+
+                <!-- Professional Upload Strip -->
+                <div class="resume-upload-card mb-3">
+                    <div class="upload-dropzone-clean" id="upload-zone">
+                        <div class="dropzone-text-group" onclick="document.getElementById('resume-upload-input').click()">
+                            <i class="fa-solid fa-cloud-arrow-up dropzone-clean-icon"></i>
+                            <div>
+                                <span class="dropzone-clean-title">Drop candidate CVs (PDF / DOCX) or <strong class="link-text">Browse files</strong></span>
+                                <span class="dropzone-clean-hint">Auto-parsed and extracted for matching rubrics</span>
+                            </div>
+                        </div>
+
+                        <div class="target-role-clean-picker" onclick="event.stopPropagation()">
+                            <label for="upload-jd-select"><i class="fa-solid fa-crosshairs"></i> Target Role:</label>
+                            <select id="upload-jd-select" class="select-clean" style="height: 32px; font-size: 12px; padding-right: 24px;" onclick="event.stopPropagation()">
+                                <option value="" disabled selected>Select Role to match...</option>
+                            </select>
+                        </div>
+
+                        <input type="file" id="resume-upload-input" accept=".pdf,.docx" multiple hidden>
+                    </div>
+
+                    <div id="upload-progress-container" class="upload-progress-box" style="display: none; padding: 10px 16px;">
+                        <div class="progress-bar-track">
+                            <div id="upload-progress-bar" class="progress-bar-fill"></div>
+                        </div>
+                        <p id="upload-status" class="upload-status-text"></p>
+                    </div>
                 </div>
 
-                <div class="list-container glass-panel mt-4">
-                    <h3>Recent Uploads</h3>
-                    <table class="data-table" id="resumes-table">
-                        <thead>
-                            <tr>
-                                <th>Candidate Name</th>
-                                <th>Email</th>
-                                <th>Target Role(s)</th>
-                                <th>Uploaded On</th>
-                                <th>Actions</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            <!-- Dynamic Rows -->
-                        </tbody>
-                    </table>
+                <!-- Search Toolbar -->
+                <div class="toolbar-clean mb-3">
+                    <div class="search-clean-wrapper">
+                        <i class="fa-solid fa-magnifying-glass search-icon"></i>
+                        <input type="text" id="resume-search-input" class="search-clean" placeholder="Search candidate name, email, or role..." oninput="filterResumes()">
+                    </div>
+                </div>
+
+                <!-- Professional Resumes Table -->
+                <div class="table-card-clean">
+                    <div class="table-responsive">
+                        <table class="table-clean" id="resumes-table">
+                            <thead>
+                                <tr>
+                                    <th>Candidate</th>
+                                    <th>Email</th>
+                                    <th>Applied Role</th>
+                                    <th>Uploaded</th>
+                                    <th style="text-align: right;">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <!-- Dynamic Rows -->
+                            </tbody>
+                        </table>
+                    </div>
                 </div>
             </section>
 
             <!-- Candidates View -->
             <section id="view-candidates" class="view-section">
-                <header class="section-header" style="flex-wrap: wrap; gap: 15px;">
+                <header class="section-header-clean">
                     <div>
-                        <h1>Recruiter Hub — Candidate Selection & Auto-Ranking</h1>
-                        <p class="subtitle" style="margin-top: 4px; color: var(--text-muted); font-size: 0.9rem;">
-                            Step 1: Upload resumes by role & candidates auto-sort by AI match score.<br>
-                            Step 2: Check selected candidates, then click <strong>Confirm Selection & Send Emails</strong>.
-                        </p>
+                        <h1 class="view-title">Candidates</h1>
+                        <p class="view-subtitle">AI-ranked by fit. Review, shortlist, and move candidates to the next round.</p>
                     </div>
-                    <div class="header-actions">
-                        <select id="jd-filter-select" class="glass-input" style="min-width: 220px;" onchange="loadCandidates()">
-                            <option value="">All Job Descriptions</option>
-                        </select>
+                    <div class="view-header-right">
+                        <span class="count-badge" id="cand-stats-total-pill">0 Candidates</span>
+                        <button class="btn-icon-subtle" onclick="loadCandidates()" title="Refresh candidate roster">
+                            <i class="fa-solid fa-arrows-rotate"></i>
+                        </button>
                     </div>
                 </header>
                 
-                <!-- Bulk Decision Action Banner -->
-                <div class="bulk-actions-container glass-panel mb-4" style="display: flex; align-items: center; justify-content: space-between; gap: 15px; padding: 1.2rem; flex-wrap: wrap; background: rgba(99, 102, 241, 0.08); border: 1fr solid rgba(99, 102, 241, 0.25);">
-                    <div>
-                        <span id="selected-count" style="font-size: 1rem; color: var(--primary); font-weight: 600;">0 candidates selected</span>
-                        <div style="font-size: 0.825rem; color: var(--text-muted); margin-top: 2px;">
-                            Unselected candidates for the role will automatically receive rejection notices upon confirmation.
-                        </div>
+                <!-- Back to Job Descriptions Banner (shown when filtered by role) -->
+                <div id="candidates-role-filter-banner" class="role-filter-banner mb-3" style="display: none;">
+                    <div class="role-filter-banner-left">
+                        <button class="btn-subtle btn-sm btn-back-jd" onclick="backToJobDescriptions()" title="Return to Job Descriptions view">
+                            <i class="fa-solid fa-arrow-left"></i> Back to Job Descriptions
+                        </button>
+                        <span class="role-filter-separator">/</span>
+                        <span class="role-filter-label">Filtered by: <strong id="filter-banner-role-name">Role</strong></span>
                     </div>
-                    <div style="display: flex; gap: 10px; flex-wrap: wrap;">
-                        <button class="btn btn-primary btn-lg" onclick="openBatchDecisionModal()" id="btn-confirm-batch" style="box-shadow: 0 4px 15px rgba(99, 102, 241, 0.4);">
-                            <i class="fa-solid fa-paper-plane"></i> Confirm Selection & Send Emails
+                    <div class="role-filter-banner-right">
+                        <button class="btn-link-subtle btn-sm" onclick="clearRoleFilter()" title="Clear role filter and view all candidates">
+                            <i class="fa-solid fa-xmark"></i> Show All Roles
                         </button>
                     </div>
                 </div>
 
-                <div class="list-container glass-panel">
-                    <table class="data-table" id="candidates-table">
-                        <thead>
-                            <tr>
-                                <th style="width: 40px;"><input type="checkbox" id="select-all-candidates" onchange="toggleSelectAllCandidates(this)" style="cursor: pointer; width: 16px; height: 16px; accent-color: var(--primary);"></th>
-                                <th>Candidate Name</th>
-                                <th>Extracted Email</th>
-                                <th>AI Match Score</th>
-                                <th>Status</th>
-                                <th>Notes</th>
-                                <th>Actions</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            <!-- Dynamic Rows -->
-                        </tbody>
-                    </table>
+                <!-- Ashby/Linear Segmented Control Filter Tabs -->
+                <div class="segmented-control mb-3">
+                    <button class="segment-tab active" data-tab="all" onclick="setCandidateQuickTab('all', this)">All</button>
+                    <button class="segment-tab" data-tab="strong" onclick="setCandidateQuickTab('strong', this)">Strong Fit (≥75%) <span class="tab-count-badge" id="tab-count-strong">0</span></button>
+                    <button class="segment-tab" data-tab="pipeline" onclick="setCandidateQuickTab('pipeline', this)">In Pipeline <span class="tab-count-badge" id="tab-count-pipeline">0</span></button>
+                    <button class="segment-tab" data-tab="selected" onclick="setCandidateQuickTab('selected', this)">Selected <span class="tab-count-badge" id="tab-count-selected">0</span></button>
+                </div>
+
+                <!-- Clean Search & Filter Toolbar -->
+                <div class="toolbar-clean mb-3">
+                    <div class="search-clean-wrapper">
+                        <i class="fa-solid fa-magnifying-glass search-icon"></i>
+                        <input type="text" id="candidate-search-input" class="search-clean" placeholder="Search candidate name, role, email..." oninput="filterAndRenderCandidates()">
+                    </div>
+                    <div class="toolbar-clean-selects">
+                        <select id="jd-filter-select" class="select-clean" onchange="loadCandidates()">
+                            <option value="">All Roles</option>
+                        </select>
+                        <select id="candidate-status-filter" class="select-clean" onchange="filterAndRenderCandidates()">
+                            <option value="">All Statuses</option>
+                            <option value="New">New</option>
+                            <option value="Screening">Screening</option>
+                            <option value="Interview">Interview</option>
+                            <option value="Offer">Offer</option>
+                            <option value="Rejected">Rejected</option>
+                        </select>
+                        <select id="candidate-sort-select" class="select-clean" onchange="handleCandidateSortChange(this.value)">
+                            <option value="score-desc">Score: High → Low</option>
+                            <option value="score-asc">Score: Low → High</option>
+                            <option value="name-asc">Name: A → Z</option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- Sleek Batch Action Bar -->
+                <div class="batch-bar-clean mb-3" id="batch-action-bar">
+                    <div class="batch-bar-left">
+                        <span class="batch-indicator" id="selected-count">0 candidates selected</span>
+                    </div>
+                    <div class="batch-bar-right">
+                        <button class="btn-subtle btn-sm" onclick="selectTopMatches(75)">
+                            <i class="fa-solid fa-bolt text-warning"></i> Select High Fit (≥75%)
+                        </button>
+                        <button class="btn-primary btn-sm" onclick="openBatchDecisionModal()" id="btn-confirm-batch">
+                            <i class="fa-solid fa-paper-plane"></i> Confirm & Send Emails
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Professional Candidates Table -->
+                <div class="table-card-clean">
+                    <div class="table-responsive">
+                        <table class="table-clean" id="candidates-table">
+                            <thead>
+                                <tr>
+                                    <th style="width: 44px; text-align: center;">
+                                        <input type="checkbox" id="select-all-candidates" onchange="toggleSelectAllCandidates(this)" class="custom-checkbox" title="Select / Deselect All">
+                                    </th>
+                                    <th class="sortable-th" onclick="sortCandidates('name')">
+                                        Candidate <i class="fa-solid fa-sort sort-icon"></i>
+                                    </th>
+                                    <th class="sortable-th" onclick="sortCandidates('role')">
+                                        Target Role <i class="fa-solid fa-sort sort-icon"></i>
+                                    </th>
+                                    <th class="sortable-th" onclick="sortCandidates('score')">
+                                        Match Score <i class="fa-solid fa-sort sort-icon"></i>
+                                    </th>
+                                    <th>Status</th>
+                                    <th>Contact</th>
+                                    <th style="text-align: right;">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <!-- Dynamic Clean Rows -->
+                            </tbody>
+                        </table>
+                    </div>
                 </div>
             </section>
+ 
+             <!-- Calendar View -->
+             <section id="view-calendar" class="view-section">
+                 <header class="section-header-clean">
+                     <div>
+                         <h1 class="view-title">Interview Calendar</h1>
+                         <p class="view-subtitle">Live schedule of candidate interview slots, booked rounds, and virtual meeting links.</p>
+                     </div>
+                     <div class="view-header-right">
+                         <span class="count-badge" id="calendar-total-slots-pill">0 Booked Slots</span>
+                         <button class="btn-primary" onclick="openScheduleMeetingModal()">
+                             <i class="fa-solid fa-plus"></i> Book Slot
+                         </button>
+                     </div>
+                 </header>
 
-            <!-- Agent Console View -->
-            <section id="view-agent" class="view-section">
-                <header class="section-header">
+                 <!-- Segmented View Switcher: Month Grid vs Agenda Schedule -->
+                 <div class="segmented-control mb-3">
+                     <button class="segment-tab active" id="cal-tab-month" onclick="switchCalendarViewMode('month', this)">
+                         <i class="fa-regular fa-calendar"></i> Month Grid
+                     </button>
+                     <button class="segment-tab" id="cal-tab-agenda" onclick="switchCalendarViewMode('agenda', this)">
+                         <i class="fa-solid fa-list-ul"></i> Upcoming Schedule <span class="tab-count-badge" id="tab-count-cal-slots">0</span>
+                     </button>
+                 </div>
+
+                 <!-- Calendar Navigation & Controls Toolbar (Shown in Month View) -->
+                 <div class="calendar-toolbar mb-3" id="calendar-month-toolbar">
+                     <div class="calendar-nav-controls">
+                         <button class="btn-icon-subtle" onclick="navigateCalendarMonth(-1)" title="Previous Month">
+                             <i class="fa-solid fa-chevron-left"></i>
+                         </button>
+                         <h2 id="calendar-current-month-label" class="calendar-month-heading">October 2026</h2>
+                         <button class="btn-icon-subtle" onclick="navigateCalendarMonth(1)" title="Next Month">
+                             <i class="fa-solid fa-chevron-right"></i>
+                         </button>
+                         <button class="btn-subtle btn-sm ml-2" onclick="navigateCalendarToday()">
+                             Today
+                         </button>
+                     </div>
+
+                     <div class="calendar-legend">
+                         <span class="legend-item"><span class="legend-dot dot-interview"></span> Technical Round</span>
+                         <span class="legend-item"><span class="legend-dot dot-screening"></span> Screening</span>
+                         <span class="legend-item"><span class="legend-dot dot-multi"></span> Multiple Candidates</span>
+                     </div>
+                 </div>
+
+                 <!-- Month Grid Workspace (Grid + Selected Day Details) -->
+                 <div class="calendar-workspace" id="calendar-workspace-view">
+                     <div class="calendar-grid-card">
+                         <!-- Day Headers -->
+                         <div class="calendar-weekdays-row">
+                             <div class="calendar-weekday-header">Mon</div>
+                             <div class="calendar-weekday-header">Tue</div>
+                             <div class="calendar-weekday-header">Wed</div>
+                             <div class="calendar-weekday-header">Thu</div>
+                             <div class="calendar-weekday-header">Fri</div>
+                             <div class="calendar-weekday-header">Sat</div>
+                             <div class="calendar-weekday-header">Sun</div>
+                         </div>
+                         
+                         <!-- Calendar Days Container -->
+                         <div class="calendar-days-grid" id="calendar-days-container">
+                             <!-- Dynamically generated days -->
+                         </div>
+                     </div>
+
+                     <!-- Day Details Breakdown Panel -->
+                     <div class="calendar-day-panel" id="calendar-day-panel">
+                         <div class="calendar-day-panel-header">
+                             <div>
+                                 <span class="text-muted text-xs uppercase tracking-wider font-semibold" id="cal-panel-weekday">Today</span>
+                                 <h3 class="cal-panel-title" id="cal-panel-date">October 9, 2026</h3>
+                             </div>
+                             <div style="display: flex; align-items: center; gap: 8px;">
+                                 <span class="count-badge" id="cal-panel-count">0 Candidates</span>
+                                 <button class="btn-subtle btn-sm" onclick="openScheduleMeetingForSelectedDate()" title="Book interview slot for this date">
+                                     <i class="fa-solid fa-plus"></i> Slot
+                                 </button>
+                             </div>
+                         </div>
+                         <div class="calendar-slots-list" id="calendar-slots-list">
+                             <!-- Dynamically populated candidate slots -->
+                         </div>
+                     </div>
+                 </div>
+
+                 <!-- Upcoming Schedule Agenda List View -->
+                 <div class="calendar-agenda-view" id="calendar-agenda-view" style="display: none;">
+                     <div class="table-clean-container">
+                         <table class="table-clean" id="calendar-agenda-table">
+                             <thead>
+                                 <tr>
+                                     <th>Scheduled Date & Time</th>
+                                     <th>Candidate</th>
+                                     <th>Target Role</th>
+                                     <th>Fit Score</th>
+                                     <th>Meeting Link</th>
+                                     <th style="text-align: right;">Actions</th>
+                                 </tr>
+                             </thead>
+                             <tbody id="calendar-agenda-tbody">
+                                 <!-- Populated dynamically -->
+                             </tbody>
+                         </table>
+                     </div>
+                 </div>
+             </section>
+
+             <!-- Agent Console View -->
+             <section id="view-agent" class="view-section">
+                 <header class="section-header">
                     <h1>AI Agent Console</h1>
                     <p class="subtitle">Automate your recruitment workflow with natural language.</p>
                 </header>
@@ -286,142 +516,204 @@
     </div>
 
     <div id="candidate-modal" class="modal-overlay">
-        <div class="modal-content glass-panel wide-modal">
-            <div class="modal-header">
-                <h2 id="candidate-modal-title">Candidate Profile</h2>
-                <button class="icon-btn close-modal" onclick="closeModals()"><i class="fa-solid fa-xmark"></i></button>
-            </div>
-            <div class="modal-body candidate-details" style="max-height: 75vh; overflow-y: auto;">
-                
-                <!-- Pipeline & Round Manager -->
-                <div class="pipeline-section glass-panel-inner mb-4">
-                    <h3><i class="fa-solid fa-diagram-project text-primary"></i> Recruitment Rounds</h3>
-                    
-                    <!-- Arrow Traverser -->
-                    <div style="display: flex; align-items: center; justify-content: center; gap: 20px; margin-bottom: 20px; padding: 10px; background: rgba(255,255,255,0.02); border-radius: 8px; border: 1px solid var(--glass-border);">
-                        <button class="btn btn-icon btn-outline" onclick="prevRound()"><i class="fa-solid fa-chevron-left"></i></button>
-                        <div style="text-align: center;">
-                            <span id="current-round-display" style="font-weight: 700; font-size: 1.2rem; letter-spacing: 0.05em; text-transform: uppercase;">Technical Interview</span>
-                            <div id="round-status-badge-container" style="margin-top: 4px;">
-                                <span class="status-badge" id="round-status-badge" style="font-size: 0.7rem;">Not Started</span>
-                            </div>
-                        </div>
-                        <button class="btn btn-icon btn-outline" onclick="nextRound()"><i class="fa-solid fa-chevron-right"></i></button>
+        <div class="modal-content glass-panel wide-modal cand-profile-modal">
+            <!-- Modal Header / Hero Card -->
+            <div class="cand-modal-header">
+                <div class="cand-modal-hero">
+                    <div class="avatar-circle cand-modal-avatar" id="candidate-modal-avatar">
+                        CA
                     </div>
-                    
-                    <!-- Selected Round Editor -->
-                    <div id="round-editor-form" class="meeting-form" style="display: block;">
-                        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
-                            <div>
-                                <label style="font-size: 0.8rem; color: var(--text-muted);">Status</label>
-                                <select id="round-status" class="glass-input">
-                                    <option value="Pending">Pending</option>
-                                    <option value="Completed">Completed</option>
-                                    <option value="Failed">Failed</option>
+                    <div class="cand-modal-identity">
+                        <div class="cand-modal-name-row">
+                            <h2 id="candidate-modal-title" class="cand-modal-name">Candidate Profile</h2>
+                            <span class="match-pill-badge match-pill-high" id="candidate-modal-score-pill">0% Fit</span>
+                            <span class="status-badge" id="candidate-modal-status-badge">New</span>
+                        </div>
+                        <div class="cand-modal-meta-row">
+                            <span class="cand-meta-item" id="candidate-modal-role"><i class="fa-solid fa-briefcase"></i> Requisition</span>
+                            <span class="cand-meta-separator">•</span>
+                            <span class="cand-meta-item" id="candidate-modal-email"><i class="fa-regular fa-envelope"></i> email@example.com</span>
+                            <span class="cand-meta-separator">•</span>
+                            <span class="cand-meta-item" id="candidate-modal-id"><i class="fa-regular fa-id-badge"></i> ID #0</span>
+                        </div>
+                    </div>
+                </div>
+                <div class="cand-modal-header-actions">
+                    <button class="btn btn-sm btn-outline" id="btn-view-cv-modal" onclick="openCandidateResumeFromModal()">
+                        <i class="fa-regular fa-file-lines"></i> View CV
+                    </button>
+                    <button class="icon-btn close-modal" onclick="closeModals()" title="Close"><i class="fa-solid fa-xmark"></i></button>
+                </div>
+            </div>
+
+            <!-- Segmented Sub-Tabs inside Modal -->
+            <div class="cand-modal-tabs">
+                <button class="cand-tab-btn active" id="cand-tab-rounds" onclick="switchCandidateModalTab('rounds', this)">
+                    <i class="fa-solid fa-diagram-project"></i> Evaluation & Stage
+                </button>
+                <button class="cand-tab-btn" id="cand-tab-ai" onclick="switchCandidateModalTab('ai', this)">
+                    <i class="fa-solid fa-sparkles"></i> AI Analysis & Questions
+                </button>
+                <button class="cand-tab-btn" id="cand-tab-comms" onclick="switchCandidateModalTab('comms', this)">
+                    <i class="fa-solid fa-envelope"></i> Outreach & Schedule
+                </button>
+            </div>
+
+            <!-- Modal Scrollable Content Container -->
+            <div class="modal-body candidate-details-body">
+                <!-- TAB 1: PIPELINE & EVALUATION -->
+                <div class="cand-tab-panel active" id="cand-panel-rounds">
+                    <!-- Clean Segmented Stage Bar -->
+                    <div class="stage-pills-bar mb-3" id="pipeline-stages-track">
+                        <!-- Dynamically populated via JS -->
+                    </div>
+
+                    <!-- Clean Evaluation Form -->
+                    <div class="stage-eval-form section-card">
+                        <div class="form-grid-2 modal-eval-grid">
+                            <div class="form-group mb-0">
+                                <div class="eval-label-row">
+                                    <label class="form-label-clean mb-0">Outcome for <strong id="current-round-display">Technical Interview</strong></label>
+                                    <span class="status-badge" id="round-status-badge">Pending</span>
+                                </div>
+                                <select id="round-status" class="select-clean w-100 modal-eval-input">
+                                    <option value="Pending">In Progress / Pending</option>
+                                    <option value="Completed">Passed / Completed</option>
+                                    <option value="Failed">Rejected / Failed</option>
                                 </select>
                             </div>
-                            <div>
-                                <label style="font-size: 0.8rem; color: var(--text-muted);">Scheduled Date</label>
-                                <input type="datetime-local" id="round-scheduled-date" class="glass-input">
-                            </div>
-                            <div style="grid-column: span 2;">
-                                <label style="font-size: 0.8rem; color: var(--text-muted);">Feedback / Notes</label>
-                                <textarea id="round-feedback" class="glass-input" placeholder="Enter feedback, test scores, or round observations..." rows="3"></textarea>
+                            <div class="form-group mb-0">
+                                <div class="eval-label-row">
+                                    <label class="form-label-clean mb-0">Interview Date & Time</label>
+                                </div>
+                                <input type="datetime-local" id="round-scheduled-date" class="input-clean w-100 modal-eval-input">
                             </div>
                         </div>
-                        <div style="margin-top: 12px; display: flex; justify-content: flex-end;">
+
+                        <div class="form-group mb-0 mt-3">
+                            <label class="form-label-clean">Interviewer Notes & Scorecard</label>
+                            <textarea id="round-feedback" class="textarea-clean w-100" placeholder="Add candidate feedback, interview notes, or technical observations..." rows="4"></textarea>
+                        </div>
+
+                        <div class="mt-3" style="display: flex; justify-content: space-between; align-items: center;">
+                            <div style="display: flex; gap: 8px;">
+                                <button class="btn btn-sm btn-subtle" onclick="prevRound()" id="btn-prev-round"><i class="fa-solid fa-chevron-left"></i> Previous</button>
+                                <button class="btn btn-sm btn-subtle" onclick="nextRound()" id="btn-next-round">Next <i class="fa-solid fa-chevron-right"></i></button>
+                            </div>
                             <button id="btn-save-round" class="btn btn-primary btn-sm" onclick="saveRoundDetails()">
-                                <i class="fa-solid fa-save"></i> Save Round Info
+                                <i class="fa-solid fa-check"></i> Save Evaluation
                             </button>
                         </div>
                     </div>
                 </div>
 
-                <!-- Match Details & Automation Status -->
-                <div class="workflow-status-box glass-panel-inner mb-4">
-                    <h3><i class="fa-solid fa-gears text-primary"></i> Match & Automation Details</h3>
-                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin-top: 10px;">
-                        <div>
-                            <strong>Similarity Score:</strong> <span id="cand-match-score" style="font-weight: 600; color: var(--primary);">N/A</span>
-                        </div>
-                        <div>
-                            <strong>Email Status:</strong> <span id="cand-email-status" style="font-weight: 600;">Pending</span>
-                        </div>
-                        <div>
-                            <strong>Calendar Event:</strong> <span id="cand-calendar-event">None</span>
-                        </div>
-                        <div>
-                            <strong>Meeting Link:</strong> <span id="cand-meeting-link">None</span>
-                        </div>
-                    </div>
-                    <div style="margin-top: 12px; border-top: 1px solid var(--glass-border); padding-top: 8px;">
-                        <strong>Score Match Explanation:</strong>
-                        <p id="cand-match-explanation" style="font-size: 0.9rem; color: var(--text-main); margin-top: 4px; line-height: 1.5; font-style: italic;">No explanation generated yet.</p>
-                    </div>
-                </div>
-
-                <!-- AI Summary -->
-                <div class="ai-summary-box glass-panel-inner mb-4">
-                    <h3><i class="fa-solid fa-sparkles text-primary"></i> AI Summary</h3>
-                    <p id="candidate-summary">Generate a summary to see the AI analysis.</p>
-                    <button class="btn btn-sm btn-outline mt-2" id="btn-gen-summary">Generate AI Summary</button>
-                </div>
-                
-                <!-- Interview Questions -->
-                <div class="ai-questions-box glass-panel-inner mb-4">
-                    <h3><i class="fa-solid fa-clipboard-question text-primary"></i> Interview Questions</h3>
-                    <ul id="candidate-questions" class="question-list"></ul>
-                    <button class="btn btn-sm btn-outline mt-2" id="btn-gen-questions">Generate Questions</button>
-                </div>
-
-                <!-- Email Generation -->
-                <div class="email-section glass-panel-inner mb-4">
-                    <h3><i class="fa-solid fa-envelope text-primary"></i> Email Drafting</h3>
-                    <div style="display: flex; gap: 8px; margin-bottom: 12px;">
-                        <select id="email-template-select" class="glass-input" style="flex: 1;">
-                            <option value="interview_scheduling">Interview Scheduling</option>
-                            <option value="offer">Offer Letter</option>
-                            <option value="rejection">Rejection</option>
-                            <option value="follow_up">Follow-up</option>
-                        </select>
-                        <button class="btn btn-primary btn-sm" onclick="generateEmail()"><i class="fa-solid fa-wand-magic-sparkles"></i> Draft</button>
-                    </div>
-                    <div id="email-preview" style="display: none;">
-                        <div class="email-preview-box" style="display: flex; flex-direction: column; gap: 8px;">
-                            <label style="font-size: 0.8rem; color: var(--text-muted); font-weight: 500;">Subject</label>
-                            <input type="text" id="email-subject" class="glass-input" style="font-weight: 600; background: rgba(0,0,0,0.3);">
-                            <label style="font-size: 0.8rem; color: var(--text-muted); font-weight: 500;">Message Body</label>
-                            <textarea id="email-body" class="glass-input" rows="8" style="font-family: inherit; font-size: 0.9rem; line-height: 1.5; background: rgba(0,0,0,0.3); resize: vertical;"></textarea>
-                        </div>
-                        <div style="display: flex; gap: 8px; margin-top: 10px;">
-                            <button class="btn btn-sm btn-outline" onclick="copyEmail()"><i class="fa-solid fa-copy"></i> Copy</button>
-                            <button class="btn btn-sm btn-primary" onclick="sendDraftedEmail()"><i class="fa-solid fa-paper-plane"></i> Send Email</button>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Meetings -->
-                <div class="meeting-section glass-panel-inner mb-4">
-                    <h3><i class="fa-solid fa-video text-primary"></i> Scheduled Meetings</h3>
-                    <div id="meetings-list" class="meetings-list">
-                        <p style="color: var(--text-muted); font-size: 0.9rem;">No meetings scheduled yet.</p>
-                    </div>
-                    <details class="mt-2">
-                        <summary class="btn btn-sm btn-outline" style="cursor: pointer;"><i class="fa-solid fa-plus"></i> Schedule Meeting</summary>
-                        <div class="meeting-form" style="margin-top: 12px;">
-                            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
-                                <input type="text" id="meeting-title" class="glass-input" placeholder="Meeting Title" required>
-                                <input type="url" id="meeting-link" class="glass-input" placeholder="Google Meet / Zoom Link">
-                                <input type="datetime-local" id="meeting-datetime" class="glass-input">
-                                <input type="number" id="meeting-duration" class="glass-input" placeholder="Duration (min)" value="30" min="5" max="480">
-                                <input type="text" id="meeting-attendees" class="glass-input" placeholder="Attendees (comma-separated emails)" style="grid-column: span 2;">
-                                <textarea id="meeting-notes" class="glass-input" placeholder="Notes" rows="2" style="grid-column: span 2;"></textarea>
+                <!-- TAB 2: AI MATCH & SUMMARY -->
+                <div class="cand-tab-panel" id="cand-panel-ai" style="display: none;">
+                    <div class="ai-overview-banner mb-3">
+                        <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px;">
+                            <div style="display: flex; align-items: center; gap: 8px;">
+                                <span class="ai-score-large" id="cand-match-score">87.7%</span>
+                                <span style="font-size: 0.85rem; font-weight: 600; color: #0c0a09;">Semantic Match</span>
                             </div>
-                            <button class="btn btn-primary btn-sm mt-2" onclick="scheduleMeeting()"><i class="fa-solid fa-calendar-plus"></i> Save Meeting</button>
+                            <span class="status-badge status-interview" id="cand-email-status">Interview</span>
                         </div>
-                    </details>
+                        <p id="cand-match-explanation" class="ai-score-explanation" style="margin: 0; font-size: 0.85rem; color: var(--text-muted); line-height: 1.5;">Score match analysis ready. Candidate demonstrates relevant domain experience aligned with role expectations.</p>
+                        <div style="display: none;" id="cand-match-score-sub">87.7%</div>
+                        <div style="display: none;" id="cand-meeting-link">None</div>
+                        <div style="display: none;" id="cand-calendar-event">None</div>
+                    </div>
+
+                    <div class="ai-section-box mb-3">
+                        <div class="ai-section-box-header">
+                            <span class="ai-section-title"><i class="fa-solid fa-sparkles text-accent"></i> Executive Summary</span>
+                            <button class="btn-subtle btn-xs" id="btn-gen-summary"><i class="fa-solid fa-rotate"></i> Regenerate</button>
+                        </div>
+                        <p id="candidate-summary" class="ai-section-body" style="margin: 0; font-size: 0.85rem; line-height: 1.55; color: var(--text-main);">Generate a summary to see the AI analysis.</p>
+                    </div>
+
+                    <div class="ai-section-box">
+                        <div class="ai-section-box-header">
+                            <span class="ai-section-title"><i class="fa-solid fa-clipboard-question text-accent"></i> Recommended Questions</span>
+                            <button class="btn-subtle btn-xs" id="btn-gen-questions"><i class="fa-solid fa-wand-magic-sparkles"></i> Generate</button>
+                        </div>
+                        <ul id="candidate-questions" class="question-list-clean" style="margin-top: 8px;"></ul>
+                    </div>
                 </div>
 
+                <!-- TAB 3: OUTREACH & MEETINGS -->
+                <div class="cand-tab-panel" id="cand-panel-comms" style="display: none;">
+                    <!-- Email Outreach -->
+                    <div class="ai-section-box mb-3">
+                        <div class="ai-section-box-header">
+                            <span class="ai-section-title"><i class="fa-solid fa-envelope text-accent"></i> Email Candidate</span>
+                            <div style="display: flex; gap: 6px;">
+                                <select id="email-template-select" class="select-clean" style="font-size: 12px; height: 30px; padding: 2px 8px;">
+                                    <option value="interview_scheduling">Interview Invitation</option>
+                                    <option value="offer">Offer Letter</option>
+                                    <option value="rejection">Polite Rejection</option>
+                                    <option value="follow_up">Status Follow-up</option>
+                                </select>
+                                <button class="btn btn-primary btn-xs" onclick="generateEmail()"><i class="fa-solid fa-wand-magic-sparkles"></i> Draft</button>
+                            </div>
+                        </div>
+                        <div id="email-preview" style="display: none; margin-top: 10px;">
+                            <input type="text" id="email-subject" class="input-clean w-100 font-semibold mb-2" placeholder="Subject">
+                            <textarea id="email-body" class="textarea-clean w-100" rows="5" placeholder="Email message..."></textarea>
+                            <div style="display: flex; gap: 8px; margin-top: 8px; justify-content: flex-end;">
+                                <button class="btn btn-sm btn-subtle" onclick="copyEmail()"><i class="fa-solid fa-copy"></i> Copy</button>
+                                <button class="btn btn-sm btn-primary" onclick="sendDraftedEmail()"><i class="fa-solid fa-paper-plane"></i> Send</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Scheduled Interviews -->
+                    <div class="ai-section-box">
+                        <div class="ai-section-box-header">
+                            <span class="ai-section-title"><i class="fa-solid fa-calendar-check text-accent"></i> Scheduled Interviews</span>
+                        </div>
+                        <div id="meetings-list" class="meetings-list" style="margin-top: 8px;">
+                            <p style="color: var(--text-muted); font-size: 0.85rem; margin: 0;">No meetings scheduled yet.</p>
+                        </div>
+                        <details class="cand-details-clean mt-3">
+                            <summary class="btn btn-sm btn-subtle" style="cursor: pointer;"><i class="fa-solid fa-plus"></i> Schedule New Slot</summary>
+                            <div class="meeting-form-clean mt-2">
+                                <div class="form-grid-2">
+                                    <input type="text" id="meeting-title" class="input-clean" placeholder="Meeting Title (e.g. Technical Round)" required>
+                                    <input type="url" id="meeting-link" class="input-clean" placeholder="Meet / Zoom Link">
+                                    <input type="datetime-local" id="meeting-datetime" class="input-clean">
+                                    <input type="number" id="meeting-duration" class="input-clean" placeholder="Duration (min)" value="45" min="15" max="240">
+                                    <input type="text" id="meeting-attendees" class="input-clean" placeholder="Interviewer Emails (comma-separated)" style="grid-column: span 2;">
+                                    <textarea id="meeting-notes" class="textarea-clean" placeholder="Meeting notes..." rows="2" style="grid-column: span 2;"></textarea>
+                                </div>
+                                <div class="mt-2 text-right">
+                                    <button class="btn btn-primary btn-sm" onclick="scheduleMeeting()"><i class="fa-solid fa-calendar-plus"></i> Confirm Slot</button>
+                                </div>
+                            </div>
+                        </details>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="suggest-role-modal" class="modal-overlay">
+        <div class="modal-content glass-panel" style="max-width: 500px;">
+            <div class="modal-header">
+                <h2>Suggest Alternative Role</h2>
+                <button class="icon-btn close-modal" onclick="closeModals()"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <div class="modal-body" style="padding: 20px;">
+                <p style="margin-bottom: 15px; color: var(--text-muted); font-size: 0.9rem;">
+                    Select a role you feel this candidate might be suitable for. An email will be sent suggesting they apply.
+                </p>
+                <div class="form-group">
+                    <label>Select Role</label>
+                    <select id="suggest-role-jd" class="glass-input"></select>
+                </div>
+                <div class="modal-actions" style="margin-top: 20px; text-align: right;">
+                    <button class="btn btn-secondary" onclick="closeModals()">Cancel</button>
+                    <button class="btn btn-primary" id="btn-send-suggest" onclick="sendRoleSuggestion()">Suggest Role</button>
+                </div>
             </div>
         </div>
     </div>
@@ -499,6 +791,140 @@
         </div>
     </div>
 
-    <script src="app.js?v=3.0"></script>
+    <!-- Resume Viewer Modal -->
+    <div id="resume-viewer-modal" class="modal-overlay">
+        <div class="modal-content glass-panel wide-modal resume-viewer-card" style="max-width: 860px;">
+            <div class="modal-header" style="align-items: flex-start; padding-bottom: 12px; border-bottom: 1px solid var(--border);">
+                <div>
+                    <div style="display: flex; align-items: center; gap: 8px;">
+                        <h2 id="resume-viewer-candidate-name" style="font-size: 1.25rem; font-weight: 700;">Candidate CV Preview</h2>
+                        <span id="resume-viewer-filename" class="tag-pill-sm" style="display: none;">resume.pdf</span>
+                    </div>
+                    <div id="resume-viewer-meta" style="font-size: 0.85rem; color: var(--text-muted); margin-top: 4px; display: flex; gap: 15px; flex-wrap: wrap;">
+                        <span id="resume-viewer-email"><i class="fa-regular fa-envelope"></i> email@example.com</span>
+                        <span id="resume-viewer-phone"><i class="fa-solid fa-phone"></i> phone</span>
+                    </div>
+                </div>
+                <div style="display: flex; gap: 8px; align-items: center;">
+                    <a id="resume-viewer-download-link" href="#" target="_blank" class="btn btn-sm btn-outline" style="text-decoration: none;">
+                        <i class="fa-solid fa-arrow-up-right-from-square"></i> Open File
+                    </a>
+                    <button class="icon-btn close-modal" onclick="closeResumeViewerModal()" title="Close CV Preview"><i class="fa-solid fa-xmark"></i></button>
+                </div>
+            </div>
+
+            <!-- Segmented control for switching between structured analysis and raw document -->
+            <div class="segmented-control my-3" style="margin: 12px 0 16px 0;">
+                <button class="segment-tab active" id="tab-btn-resume-structured" onclick="switchResumeTab('structured')">
+                    <i class="fa-solid fa-id-card"></i> Extracted Profile & Skills
+                </button>
+                <button class="segment-tab" id="tab-btn-resume-raw" onclick="switchResumeTab('raw')">
+                    <i class="fa-solid fa-file-lines"></i> Full Resume Text
+                </button>
+            </div>
+
+            <div class="modal-body" style="max-height: 68vh; overflow-y: auto; padding: 0 4px;">
+                <!-- Tab 1: Structured Information -->
+                <div id="resume-tab-structured">
+                    <!-- Skills -->
+                    <div class="glass-panel-inner mb-3">
+                        <h4 style="font-size: 0.8rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); margin-bottom: 8px;">
+                            <i class="fa-solid fa-bolt" style="color: var(--primary);"></i> Extracted Skills & Technologies
+                        </h4>
+                        <div id="resume-viewer-skills" class="skills-wrap" style="display: flex; flex-wrap: wrap; gap: 6px;"></div>
+                    </div>
+
+                    <!-- Experience Section (Full Width Horizontal) -->
+                    <div class="glass-panel-inner mb-3">
+                        <h4 style="font-size: 0.8rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); margin-bottom: 8px;">
+                            <i class="fa-solid fa-briefcase" style="color: var(--primary);"></i> Experience & Background
+                        </h4>
+                        <div id="resume-viewer-experience" style="font-size: 0.85rem; line-height: 1.6; color: var(--text-main);"></div>
+                    </div>
+
+                    <!-- Projects Section (Full Width Horizontal with Distinct Cards) -->
+                    <div class="glass-panel-inner mb-3">
+                        <h4 style="font-size: 0.8rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); margin-bottom: 10px;">
+                            <i class="fa-solid fa-diagram-project" style="color: var(--primary);"></i> Key Projects & Portfolio
+                        </h4>
+                        <div id="resume-viewer-projects" class="resume-projects-container"></div>
+                    </div>
+
+                    <!-- Education & Certifications (Full Width Horizontal Clean Row) -->
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 12px;">
+                        <div class="glass-panel-inner">
+                            <h4 style="font-size: 0.8rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); margin-bottom: 8px;">
+                                <i class="fa-solid fa-graduation-cap" style="color: var(--primary);"></i> Education
+                            </h4>
+                            <div id="resume-viewer-education" style="font-size: 0.85rem; line-height: 1.6; color: var(--text-main); white-space: pre-line;"></div>
+                        </div>
+                        <div class="glass-panel-inner">
+                            <h4 style="font-size: 0.8rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); margin-bottom: 8px;">
+                                <i class="fa-solid fa-certificate" style="color: var(--primary);"></i> Certifications & Awards
+                            </h4>
+                            <div id="resume-viewer-certifications" style="font-size: 0.85rem; line-height: 1.6; color: var(--text-main); white-space: pre-line;"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Tab 2: Full Resume Raw Document Monospace View -->
+                <div id="resume-tab-raw" style="display: none;">
+                    <div class="resume-paper-view" style="background: #ffffff; border: 1px solid var(--border); border-radius: 8px; padding: 20px; box-shadow: inset 0 1px 3px rgba(0,0,0,0.02);">
+                        <pre id="resume-viewer-raw-text" style="font-family: 'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace; font-size: 0.825rem; line-height: 1.6; white-space: pre-wrap; word-break: break-word; color: #1f2937; margin: 0;"></pre>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Schedule Meeting Modal -->
+    <div id="schedule-meeting-modal" class="modal-overlay">
+        <div class="modal-content glass-panel" style="max-width: 520px;">
+            <div class="modal-header">
+                <h2>Schedule Interview Slot</h2>
+                <button class="icon-btn close-modal" onclick="closeModals()"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <form id="schedule-meeting-form" class="modal-body" onsubmit="handleScheduleMeetingSubmit(event)">
+                <div class="form-group mb-3">
+                    <label style="font-weight: 500; font-size: 0.85rem; margin-bottom: 6px; display: block;">Candidate</label>
+                    <select id="meeting-candidate-select" class="select-clean" style="width: 100%; height: 38px;" required>
+                        <option value="">Select candidate...</option>
+                    </select>
+                </div>
+                <div class="form-group mb-3">
+                    <label style="font-weight: 500; font-size: 0.85rem; margin-bottom: 6px; display: block;">Interview Round Title</label>
+                    <input type="text" id="meeting-title-input" class="glass-input" value="Technical Interview Round 1" required>
+                </div>
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;" class="mb-3">
+                    <div class="form-group">
+                        <label style="font-weight: 500; font-size: 0.85rem; margin-bottom: 6px; display: block;">Date & Time</label>
+                        <input type="datetime-local" id="meeting-datetime-input" class="glass-input" required>
+                    </div>
+                    <div class="form-group">
+                        <label style="font-weight: 500; font-size: 0.85rem; margin-bottom: 6px; display: block;">Duration</label>
+                        <select id="meeting-duration-select" class="select-clean" style="width: 100%; height: 38px;">
+                            <option value="30">30 minutes</option>
+                            <option value="45" selected>45 minutes</option>
+                            <option value="60">60 minutes</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="form-group mb-3">
+                    <label style="font-weight: 500; font-size: 0.85rem; margin-bottom: 6px; display: block;">Google Meet / Meeting Link</label>
+                    <input type="url" id="meeting-link-input" class="glass-input" placeholder="https://meet.google.com/xxx-yyyy-zzz">
+                </div>
+                <div class="form-group mb-3">
+                    <label style="font-weight: 500; font-size: 0.85rem; margin-bottom: 6px; display: block;">Notes / Topics to Evaluate</label>
+                    <textarea id="meeting-notes-input" class="glass-input" rows="3" placeholder="Notes for interviewers..."></textarea>
+                </div>
+                <div class="modal-actions" style="margin-top: 16px;">
+                    <button type="button" class="btn btn-secondary" onclick="closeModals()">Cancel</button>
+                    <button type="submit" class="btn btn-primary"><i class="fa-solid fa-calendar-check"></i> Confirm Slot</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script src="app.js?v=6.0"></script>
 </body>
 </html>

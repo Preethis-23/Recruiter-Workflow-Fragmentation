@@ -138,6 +138,12 @@ def jd_detail(request, jd_id: int):
             return JsonResponse(data)
 
         elif request.method == 'DELETE':
+            # Cascade delete associated candidates, stages, and meetings
+            cands = db.query(Candidate).filter(Candidate.jd_id == jd.id).all()
+            for c in cands:
+                db.query(RecruitmentStage).filter(RecruitmentStage.candidate_id == c.id).delete()
+                db.query(Meeting).filter(Meeting.candidate_id == c.id).delete()
+                db.delete(c)
             db.delete(jd)
             db.commit()
             return HttpResponse(status=204)
@@ -151,12 +157,17 @@ def jd_detail(request, jd_id: int):
 
 @csrf_exempt
 def resumes_collection(request):
-    """List all resumes."""
+    """List all resumes with their single applied role."""
     db = _get_db()
     try:
         if request.method == 'GET':
             resumes = db.query(Resume).order_by(Resume.parsed_at.desc()).all()
-            data = [ResumeResponse.model_validate(r).model_dump(mode='json') for r in resumes]
+            data = []
+            for r in resumes:
+                cand = db.query(Candidate).options(joinedload(Candidate.job_description)).filter(Candidate.resume_id == r.id).first()
+                r_dict = ResumeResponse.model_validate(r).model_dump(mode='json')
+                r_dict["target_role"] = cand.job_description.title if (cand and cand.job_description) else None
+                data.append(r_dict)
             return JsonResponse(data, safe=False)
         return JsonResponse({"detail": "Method not allowed"}, status=405)
     finally:
@@ -173,10 +184,23 @@ def resume_detail(request, resume_id: int):
             return JsonResponse({"detail": "Resume not found"}, status=404)
 
         if request.method == 'GET':
+            cand = db.query(Candidate).options(joinedload(Candidate.job_description)).filter(Candidate.resume_id == resume.id).first()
             data = ResumeResponse.model_validate(resume).model_dump(mode='json')
+            data["target_role"] = cand.job_description.title if (cand and cand.job_description) else None
             return JsonResponse(data)
 
         elif request.method == 'DELETE':
+            # Cascade delete associated candidates, stages, and meetings
+            cands = db.query(Candidate).filter(Candidate.resume_id == resume.id).all()
+            for c in cands:
+                db.query(RecruitmentStage).filter(RecruitmentStage.candidate_id == c.id).delete()
+                db.query(Meeting).filter(Meeting.candidate_id == c.id).delete()
+                db.delete(c)
+            if resume.file_path and os.path.exists(resume.file_path):
+                try:
+                    os.remove(resume.file_path)
+                except Exception:
+                    pass
             db.delete(resume)
             db.commit()
             return HttpResponse(status=204)
@@ -369,7 +393,7 @@ def candidates_collection(request):
                 except Exception:
                     pass
 
-        query = db.query(Candidate).options(joinedload(Candidate.resume))
+        query = db.query(Candidate).options(joinedload(Candidate.resume), joinedload(Candidate.job_description))
         if jd_id is not None:
             query = query.filter(Candidate.jd_id == jd_id)
         if status_filter:
@@ -384,18 +408,27 @@ def candidates_collection(request):
 
 @csrf_exempt
 def candidate_detail(request, candidate_id: int):
-    """Get single candidate by ID."""
-    if request.method != 'GET':
-        return JsonResponse({"detail": "Method not allowed"}, status=405)
-
+    """Get or delete single candidate by ID."""
     db = _get_db()
     try:
-        candidate = db.query(Candidate).options(joinedload(Candidate.resume)).filter(Candidate.id == candidate_id).first()
+        candidate = db.query(Candidate).options(
+            joinedload(Candidate.resume), joinedload(Candidate.job_description)
+        ).filter(Candidate.id == candidate_id).first()
         if not candidate:
             return JsonResponse({"detail": "Candidate not found"}, status=404)
 
-        data = CandidateResponse.model_validate(candidate).model_dump(mode='json')
-        return JsonResponse(data)
+        if request.method == 'GET':
+            data = CandidateResponse.model_validate(candidate).model_dump(mode='json')
+            return JsonResponse(data)
+
+        elif request.method == 'DELETE':
+            db.query(RecruitmentStage).filter(RecruitmentStage.candidate_id == candidate.id).delete()
+            db.query(Meeting).filter(Meeting.candidate_id == candidate.id).delete()
+            db.delete(candidate)
+            db.commit()
+            return HttpResponse(status=204)
+
+        return JsonResponse({"detail": "Method not allowed"}, status=405)
     finally:
         db.close()
 
@@ -603,19 +636,64 @@ def candidate_summary(request, candidate_id: int):
             return JsonResponse({"detail": "Candidate not found"}, status=404)
         if not candidate.resume or not candidate.resume.raw_text:
             return JsonResponse({"detail": "Resume raw text not available"}, status=400)
-        if not candidate.job_description:
-            return JsonResponse({"detail": "Job description not available"}, status=400)
 
-        jd_text = (
-            f"{candidate.job_description.title}\n"
-            f"{candidate.job_description.description}\n"
-            f"{candidate.job_description.required_skills or ''}"
-        )
+        if not candidate.job_description and candidate.jd_id:
+            candidate.job_description = db.query(JobDescription).filter(JobDescription.id == candidate.jd_id).first()
+
+        if candidate.job_description:
+            jd_text = (
+                f"{candidate.job_description.title}\n"
+                f"{candidate.job_description.description}\n"
+                f"{candidate.job_description.required_skills or ''}"
+            )
+        else:
+            cand_name = candidate.resume.candidate_name or "Applicant"
+            jd_text = f"General Engineering Position for candidate {cand_name}."
+
         summary = generate_summary(candidate.resume.raw_text, jd_text)
         candidate.summary = summary
         db.commit()
 
         return JsonResponse({"candidate_id": candidate_id, "summary": summary})
+    finally:
+        db.close()
+
+
+@csrf_exempt
+def candidate_suggest_role(request):
+    """Suggest an alternative role to a candidate."""
+    if request.method != 'POST':
+        return JsonResponse({"detail": "Method not allowed"}, status=405)
+
+    body = _json_body(request)
+    candidate_id = body.get("candidate_id")
+    jd_id = body.get("jd_id")
+
+    if not candidate_id or not jd_id:
+        return JsonResponse({"detail": "Missing candidate_id or jd_id"}, status=400)
+
+    db = _get_db()
+    try:
+        candidate = db.query(Candidate).options(joinedload(Candidate.resume)).filter(Candidate.id == candidate_id).first()
+        if not candidate or not candidate.resume:
+            return JsonResponse({"detail": "Candidate or Resume not found"}, status=404)
+
+        jd = db.query(JobDescription).filter(JobDescription.id == jd_id).first()
+        if not jd:
+            return JsonResponse({"detail": "Target Job Description not found"}, status=404)
+
+        recipient_email = candidate.resume.email
+        if not recipient_email:
+            return JsonResponse({"detail": "Candidate does not have an email address"}, status=400)
+
+        subject = f"You might be a great fit for {jd.title}!"
+        body_text = f"Hi {candidate.resume.candidate_name},\n\nWe reviewed your profile and feel that you might be a great fit for the '{jd.title}' role we are currently hiring for. \n\nIf you're interested, please let us know or apply directly!\n\nBest,\nRecruiting Team"
+
+        send_res = send_email_notification(recipient_email, subject, body_text)
+        if not send_res.get("success"):
+            return JsonResponse({"detail": f"Failed to send email: {send_res.get('error')}"}, status=500)
+
+        return JsonResponse({"detail": "Suggestion email sent successfully"})
     finally:
         db.close()
 
@@ -654,13 +732,42 @@ def stages_by_candidate(request, candidate_id: int):
                 except Exception:
                     pass
 
-            stage = RecruitmentStage(
-                candidate_id=candidate_id,
-                stage=stage_name,
-                scheduled_date=scheduled_date,
-                notes=body.get("notes"),
-            )
-            db.add(stage)
+            existing_stage = db.query(RecruitmentStage).filter(
+                RecruitmentStage.candidate_id == candidate_id,
+                RecruitmentStage.stage == stage_name
+            ).first()
+
+            notes_val = body.get("feedback_notes") or body.get("notes") or ""
+            new_status = body.get("status") or "Pending"
+
+            if existing_stage:
+                existing_stage.status = new_status
+                if scheduled_date is not None:
+                    existing_stage.scheduled_date = scheduled_date
+                if notes_val:
+                    existing_stage.notes = notes_val
+                    existing_stage.feedback = notes_val
+                stage = existing_stage
+            else:
+                stage = RecruitmentStage(
+                    candidate_id=candidate_id,
+                    stage=stage_name,
+                    status=new_status,
+                    scheduled_date=scheduled_date,
+                    notes=notes_val,
+                    feedback=notes_val,
+                )
+                db.add(stage)
+
+            # Sync candidate's high-level status appropriately
+            if new_status == "Failed":
+                candidate.status = "Rejected"
+            elif new_status == "Completed" and stage_name == "Offer":
+                candidate.status = "Offer"
+            elif stage_name in ["Technical Interview", "HR Interview"]:
+                if candidate.status not in ["Rejected", "Offer"]:
+                    candidate.status = "Interview"
+
             db.commit()
             db.refresh(stage)
 
@@ -721,7 +828,9 @@ def email_generate(request):
 
     body = _json_body(request)
     candidate_id = body.get("candidate_id")
-    template_type = body.get("template_type", "interview_invitation")
+    template_type = body.get("template_type", "interview_scheduling")
+    if template_type in ("interview", "interview_invitation"):
+        template_type = "interview_scheduling"
     custom_data = body.get("custom_data")
 
     if not candidate_id:
@@ -768,7 +877,9 @@ def email_send(request):
 
     body = _json_body(request)
     candidate_id = body.get("candidate_id")
-    template_type = body.get("template_type", "interview_invitation")
+    template_type = body.get("template_type", "interview_scheduling")
+    if template_type in ("interview", "interview_invitation"):
+        template_type = "interview_scheduling"
     custom_data = body.get("custom_data")
 
     if not candidate_id:
@@ -792,17 +903,23 @@ def email_send(request):
         stage_name = latest_stage.stage if latest_stage else ""
         scheduled = str(latest_stage.scheduled_date) if latest_stage and latest_stage.scheduled_date else None
 
-        result = generate_email(
-            candidate_id=candidate_id,
-            template_type=template_type,
-            custom_data=custom_data,
-            candidate_name=candidate_name,
-            position=position,
-            stage=stage_name,
-            scheduled_date=scheduled,
-        )
+        custom_subject = (body.get("subject") or "").strip()
+        custom_body = (body.get("body") or "").strip()
 
-        to_email = candidate.resume.email if candidate.resume else "candidate@example.com"
+        if custom_subject and custom_body:
+            result = {"subject": custom_subject, "body": custom_body}
+        else:
+            result = generate_email(
+                candidate_id=candidate_id,
+                template_type=template_type,
+                custom_data=custom_data,
+                candidate_name=candidate_name,
+                position=position,
+                stage=stage_name,
+                scheduled_date=scheduled,
+            )
+
+        to_email = (body.get("to_email") or "").strip() or (candidate.resume.email if candidate.resume else "candidate@example.com")
         send_result = send_email_notification(
             to_email=to_email,
             subject=result["subject"],
@@ -841,14 +958,19 @@ def interview_questions(request, candidate_id: int):
             return JsonResponse({"detail": "Candidate not found"}, status=404)
         if not candidate.resume or not candidate.resume.raw_text:
             return JsonResponse({"detail": "Resume raw text not available"}, status=400)
-        if not candidate.job_description:
-            return JsonResponse({"detail": "Job description not available"}, status=400)
 
-        jd_text = (
-            f"{candidate.job_description.title}\n"
-            f"{candidate.job_description.description}\n"
-            f"{candidate.job_description.required_skills or ''}"
-        )
+        if not candidate.job_description and candidate.jd_id:
+            candidate.job_description = db.query(JobDescription).filter(JobDescription.id == candidate.jd_id).first()
+
+        if candidate.job_description:
+            jd_text = (
+                f"{candidate.job_description.title}\n"
+                f"{candidate.job_description.description}\n"
+                f"{candidate.job_description.required_skills or ''}"
+            )
+        else:
+            cand_name = candidate.resume.candidate_name or "Applicant"
+            jd_text = f"General Engineering Position for candidate {cand_name}."
 
         questions = generate_interview_questions(
             resume_text=candidate.resume.raw_text,
@@ -947,6 +1069,85 @@ def meeting_detail(request, meeting_id: int):
         db.close()
 
 
+@csrf_exempt
+def meetings_collection(request):
+    """List all scheduled meetings across candidates with full candidate & JD context, or create a meeting."""
+    db = _get_db()
+    try:
+        if request.method == 'GET':
+            meetings = db.query(Meeting).order_by(Meeting.scheduled_at.asc()).all()
+            data = []
+            for m in meetings:
+                cand = db.query(Candidate).options(
+                    joinedload(Candidate.resume), joinedload(Candidate.job_description)
+                ).filter(Candidate.id == m.candidate_id).first()
+                cand_name = cand.resume.candidate_name if (cand and cand.resume and cand.resume.candidate_name) else (f"Candidate #{m.candidate_id}" if m.candidate_id else "Unknown Candidate")
+                cand_email = cand.resume.email if (cand and cand.resume) else (m.attendees or "")
+                cand_role = cand.job_description.title if (cand and cand.job_description) else "Open Requisition"
+                cand_score = cand.similarity_score if cand else None
+                cand_status = cand.status if cand else "Interview"
+                resume_id = cand.resume_id if cand else None
+
+                data.append({
+                    "id": m.id,
+                    "candidate_id": m.candidate_id,
+                    "candidate_name": cand_name,
+                    "candidate_email": cand_email,
+                    "candidate_role": cand_role,
+                    "candidate_score": cand_score,
+                    "candidate_status": cand_status,
+                    "resume_id": resume_id,
+                    "title": m.title or f"Technical Interview: {cand_name}",
+                    "meeting_link": m.meeting_link,
+                    "scheduled_at": m.scheduled_at.isoformat() if m.scheduled_at else None,
+                    "duration_minutes": m.duration_minutes or 45,
+                    "attendees": m.attendees,
+                    "notes": m.notes,
+                    "created_at": m.created_at.isoformat() if m.created_at else None,
+                })
+            return JsonResponse(data, safe=False)
+
+        elif request.method == 'POST':
+            body = _json_body(request)
+            candidate_id = body.get("candidate_id")
+            scheduled_at = body.get("scheduled_at")
+            if scheduled_at and isinstance(scheduled_at, str):
+                try:
+                    scheduled_at = datetime.fromisoformat(scheduled_at)
+                except Exception:
+                    pass
+
+            cand = db.query(Candidate).options(joinedload(Candidate.resume)).filter(Candidate.id == candidate_id).first() if candidate_id else None
+            attendee_email = body.get("attendees") or (cand.resume.email if cand and cand.resume else "candidate@example.com")
+            cand_name = cand.resume.candidate_name if cand and cand.resume else f"Candidate #{candidate_id}"
+            
+            meeting_link = body.get("meeting_link") or f"https://meet.google.com/int-{candidate_id or 'slot'}-sched"
+
+            meeting = Meeting(
+                candidate_id=candidate_id,
+                title=body.get("title") or f"Technical Interview: {cand_name}",
+                meeting_link=meeting_link,
+                scheduled_at=scheduled_at,
+                duration_minutes=body.get("duration_minutes", 45),
+                attendees=attendee_email,
+                notes=body.get("notes"),
+            )
+            db.add(meeting)
+            
+            if cand:
+                cand.status = "Interview"
+                cand.scheduled_date = scheduled_at
+                cand.meeting_link = meeting_link
+                
+            db.commit()
+            db.refresh(meeting)
+            return JsonResponse({"success": True, "id": meeting.id}, status=201)
+
+        return JsonResponse({"detail": "Method not allowed"}, status=405)
+    finally:
+        db.close()
+
+
 # ─── AI Agent ───────────────────────────────────────────────────────────────
 
 @csrf_exempt
@@ -957,17 +1158,19 @@ def agent_execute_view(request):
 
     body = _json_body(request)
     instruction = body.get("instruction", "").strip()
+    history = body.get("history", [])
     if not instruction:
         return JsonResponse({"detail": "Missing instruction"}, status=400)
 
     db = _get_db()
     try:
-        result = execute_agent(instruction, db)
+        result = execute_agent(instruction, db, history=history)
         return JsonResponse({
             "success": result.get("success", True),
             "summary": result.get("summary", ""),
             "actions": result.get("actions", []),
             "iterations": result.get("iterations", 0),
+            "shortlisted_candidates": result.get("shortlisted_candidates", []),
         })
     except Exception as e:
         return JsonResponse({"detail": f"Agent execution failed: {str(e)}"}, status=500)
@@ -1026,3 +1229,23 @@ def celery_task_status(request, task_id: str):
         "result": result.result if result.ready() else None,
     }
     return JsonResponse(response_data)
+
+
+@csrf_exempt
+def resume_file_download(request, resume_id: int):
+    """Serve or download original uploaded resume file."""
+    from django.http import FileResponse
+    db = _get_db()
+    try:
+        resume = db.query(Resume).filter(Resume.id == resume_id).first()
+        if not resume or not resume.file_path or not os.path.exists(resume.file_path):
+            return JsonResponse({"detail": "Resume file not found on disk"}, status=404)
+
+        filename = os.path.basename(resume.file_path)
+        content_type = 'application/pdf' if filename.lower().endswith('.pdf') else 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+        response = FileResponse(open(resume.file_path, 'rb'), content_type=content_type)
+        response['Content-Disposition'] = f'inline; filename="{filename}"'
+        return response
+    finally:
+        db.close()
+

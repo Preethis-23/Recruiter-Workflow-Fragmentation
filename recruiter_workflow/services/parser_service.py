@@ -99,10 +99,10 @@ def parse_resume_sections(raw_text: str) -> dict[str, Optional[str]]:
         # Extract phone if not present
         if not sections["phone"]:
             phone_match = re.search(
-                r"(\+?\d{1,3}[-.\s]?)?\(?\d{3}\)?[-.\s]?\d{3}[-.\s]?\d{4}", stripped
+                r"(\+?\d{1,4}[-.\s]?)?(?:\(?\d{2,5}\)?[-.\s]?)?\d{3,5}[-.\s]?\d{4,5}", stripped
             )
-            if phone_match:
-                sections["phone"] = phone_match.group(0)
+            if phone_match and len(re.sub(r"\D", "", phone_match.group(0))) >= 10:
+                sections["phone"] = phone_match.group(0).strip()
 
         # Section headers
         lower = stripped.lower()

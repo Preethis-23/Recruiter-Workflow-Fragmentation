@@ -1,0 +1,622 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Recruiter Workflow — One calm surface for hiring</title>
+<meta name="description" content="Parsing, ranking, scheduling and outreach in a single workflow. From a stack of CVs to a signed offer, without the tab-hopping." />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+<div class="grain" aria-hidden="true"></div>
+
+<!-- ══════════ NAV ══════════ -->
+<header class="nav" id="nav">
+  <div class="nav-inner">
+    <a class="brand" href="#top">
+      <span class="brand-mark" aria-hidden="true">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
+          <rect x="2" y="2" width="9" height="9" rx="2.5" fill="currentColor"/>
+          <rect x="13" y="2" width="9" height="9" rx="2.5" fill="currentColor" opacity=".35"/>
+          <rect x="2" y="13" width="9" height="9" rx="2.5" fill="currentColor" opacity=".35"/>
+          <rect x="13" y="13" width="9" height="9" rx="2.5" fill="currentColor"/>
+        </svg>
+      </span>
+      <span class="brand-name">Recruiter<span class="brand-light">Workflow</span></span>
+    </a>
+
+    <nav class="nav-links" aria-label="Primary">
+      <a href="#product">Product</a>
+      <a href="#workflow">Workflow</a>
+      <a href="#intelligence">Intelligence</a>
+      <a href="#metrics">Metrics</a>
+    </nav>
+
+    <div class="nav-actions">
+      <a href="#top" class="link-quiet">Sign in</a>
+      <a href="#access" class="btn btn-sm btn-dark magnet">
+        <span>Request access</span>
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+      </a>
+    </div>
+  </div>
+</header>
+
+<main id="top">
+
+  <!-- ══════════ HERO ══════════ -->
+  <section class="hero">
+    <div class="hero-aurora" aria-hidden="true">
+      <span class="blob blob-a"></span>
+      <span class="blob blob-b"></span>
+      <span class="blob blob-c"></span>
+    </div>
+    <div class="hero-grid" aria-hidden="true"></div>
+
+    <div class="shell hero-copy">
+      <div class="eyebrow" data-reveal>
+        <span class="dot-live"></span>
+        Unified hiring system &nbsp;·&nbsp; bench v1.0
+      </div>
+
+      <h1 class="hero-title" data-reveal data-delay="1">
+        Hiring, without the<br />
+        fragmented <em>workflow</em>.
+      </h1>
+
+      <p class="hero-sub" data-reveal data-delay="2">
+        Résumé parsing, candidate ranking, interview scheduling and outreach — folded into one calm surface.
+        From a stack of CVs to a signed offer, without the tab-hopping.
+      </p>
+
+      <div class="hero-cta" data-reveal data-delay="3">
+        <a href="#product" class="btn btn-lg btn-dark magnet">
+          <span>Open the dashboard</span>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+        </a>
+        <a href="#workflow" class="btn btn-lg btn-ghost">
+          <span class="play-dot"><svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg></span>
+          See the pipeline
+        </a>
+      </div>
+
+      <ul class="hero-trust" data-reveal data-delay="4">
+        <li><strong>77</strong> résumés indexed</li>
+        <li><strong>6,000+</strong> matches / sec</li>
+        <li><strong>100%</strong> pipeline uptime</li>
+      </ul>
+    </div>
+
+    <!-- Product mockup -->
+    <div class="shell hero-stage" data-reveal data-delay="5">
+      <div class="stage-glow" aria-hidden="true"></div>
+
+      <div class="mockup tilt" id="tilt">
+        <div class="mockup-chrome">
+          <div class="traffic"><i></i><i></i><i></i></div>
+          <div class="omni">app.recruiterworkflow.com/candidates</div>
+          <div class="chrome-right"><span class="pill-live">live</span></div>
+        </div>
+
+        <div class="mockup-body">
+          <!-- mini sidebar -->
+          <aside class="m-side">
+            <div class="m-side-brand">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none"><rect x="2" y="2" width="9" height="9" rx="2.5" fill="currentColor"/><rect x="13" y="2" width="9" height="9" rx="2.5" fill="currentColor" opacity=".3"/><rect x="2" y="13" width="9" height="9" rx="2.5" fill="currentColor" opacity=".3"/><rect x="13" y="13" width="9" height="9" rx="2.5" fill="currentColor"/></svg>
+              <span>Workflow</span>
+            </div>
+            <div class="m-nav">
+              <span class="m-nav-item"><i class="mi"></i>Job descriptions</span>
+              <span class="m-nav-item"><i class="mi"></i>Résumés</span>
+              <span class="m-nav-item is-active"><i class="mi"></i>Candidates</span>
+              <span class="m-nav-item"><i class="mi"></i>Calendar</span>
+              <span class="m-nav-item"><i class="mi"></i>Agent console</span>
+            </div>
+            <div class="m-side-foot">
+              <span class="m-avatar">AM</span>
+              <div><b>Ava M.</b><small>Talent lead</small></div>
+            </div>
+          </aside>
+
+          <!-- mini content -->
+          <div class="m-main">
+            <div class="m-head">
+              <div>
+                <h4>Candidates</h4>
+                <p>AI-ranked by fit · Senior ML Engineer</p>
+              </div>
+              <span class="m-count">228</span>
+            </div>
+
+            <div class="m-tabs">
+              <span class="is-on">All</span>
+              <span>Strong fit <b>42</b></span>
+              <span>In pipeline <b>18</b></span>
+              <span>Selected <b>7</b></span>
+            </div>
+
+            <div class="m-rows">
+              <div class="m-row">
+                <span class="m-av" style="--a:#e7e5e4">JL</span>
+                <div class="m-id"><b>Jordan Lee</b><small>jordan.lee@mail.com</small></div>
+                <span class="m-role">ML Engineer</span>
+                <div class="m-score">
+                  <div class="m-bar"><i style="--w:94%"></i></div><b>94%</b>
+                </div>
+                <span class="m-tag tag-green">Interview</span>
+              </div>
+              <div class="m-row">
+                <span class="m-av" style="--a:#efe6da">RK</span>
+                <div class="m-id"><b>Riya Kapoor</b><small>riya.k@mail.com</small></div>
+                <span class="m-role">ML Engineer</span>
+                <div class="m-score">
+                  <div class="m-bar"><i style="--w:88%"></i></div><b>88%</b>
+                </div>
+                <span class="m-tag tag-amber">Screening</span>
+              </div>
+              <div class="m-row">
+                <span class="m-av" style="--a:#e3ece7">MT</span>
+                <div class="m-id"><b>Marco Testa</b><small>marco.t@mail.com</small></div>
+                <span class="m-role">Data Scientist</span>
+                <div class="m-score">
+                  <div class="m-bar"><i style="--w:81%"></i></div><b>81%</b>
+                </div>
+                <span class="m-tag tag-green">Offer</span>
+              </div>
+              <div class="m-row">
+                <span class="m-av" style="--a:#e9e4ef">SA</span>
+                <div class="m-id"><b>Sana Ahmed</b><small>sana.a@mail.com</small></div>
+                <span class="m-role">ML Engineer</span>
+                <div class="m-score">
+                  <div class="m-bar"><i style="--w:76%"></i></div><b>76%</b>
+                </div>
+                <span class="m-tag tag-grey">New</span>
+              </div>
+            </div>
+
+            <div class="m-foot">
+              <span class="m-check"></span>
+              <span>3 selected</span>
+              <span class="m-spacer"></span>
+              <span class="m-btn-ghost">Select high fit</span>
+              <span class="m-btn-dark">Send emails</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- floating cards -->
+      <div class="float-card fc-1" data-float="1">
+        <span class="fc-ico">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6 9 17l-5-5"/></svg>
+        </span>
+        <div><b>CV parsed</b><small>56.7 ms · DOCX</small></div>
+      </div>
+
+      <div class="float-card fc-2" data-float="2">
+        <div class="fc-ring"><svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="15.5" class="ring-track"/><circle cx="18" cy="18" r="15.5" class="ring-fill"/></svg><span>94</span></div>
+        <div><b>Match score</b><small>TF-IDF semantic fit</small></div>
+      </div>
+
+      <div class="float-card fc-3" data-float="3">
+        <span class="fc-ico fc-ico-warm">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4M16 3v4M3 11h18"/></svg>
+        </span>
+        <div><b>Interview booked</b><small>Thu · 10:00 · Google Meet</small></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ══════════ MARQUEE ══════════ -->
+  <section class="marquee-band" aria-label="Technology stack">
+    <p class="marquee-label">Built on a boring, resilient stack</p>
+    <div class="marquee">
+      <div class="marquee-track">
+        <span>PDF parsing</span><span class="sep">/</span>
+        <span>DOCX extraction</span><span class="sep">/</span>
+        <span>TF-IDF ranking</span><span class="sep">/</span>
+        <span>Google Calendar</span><span class="sep">/</span>
+        <span>Celery queues</span><span class="sep">/</span>
+        <span>Redis</span><span class="sep">/</span>
+        <span>Django</span><span class="sep">/</span>
+        <span>Ollama</span><span class="sep">/</span>
+        <span>Templated outreach</span><span class="sep">/</span>
+        <span>Stage tracking</span><span class="sep">/</span>
+        <span>PDF parsing</span><span class="sep">/</span>
+        <span>DOCX extraction</span><span class="sep">/</span>
+        <span>TF-IDF ranking</span><span class="sep">/</span>
+        <span>Google Calendar</span><span class="sep">/</span>
+        <span>Celery queues</span><span class="sep">/</span>
+        <span>Redis</span><span class="sep">/</span>
+        <span>Django</span><span class="sep">/</span>
+        <span>Ollama</span><span class="sep">/</span>
+        <span>Templated outreach</span><span class="sep">/</span>
+        <span>Stage tracking</span><span class="sep">/</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ══════════ STATS ══════════ -->
+  <section class="stats" id="metrics">
+    <div class="shell">
+      <div class="section-head center" data-reveal>
+        <span class="kicker">Measured, not marketed</span>
+        <h2 class="h2">The numbers behind the calm.</h2>
+      </div>
+      <div class="stat-grid">
+        <div class="stat" data-reveal data-delay="1">
+          <span class="stat-num" data-count="6000" data-suffix="+">0</span>
+          <span class="stat-unit">matches / second</span>
+          <p>Local similarity pipeline running at 0.167&nbsp;ms per match.</p>
+        </div>
+        <div class="stat" data-reveal data-delay="2">
+          <span class="stat-num" data-count="56.7" data-decimals="1" data-suffix=" ms">0</span>
+          <span class="stat-unit">per résumé parsed</span>
+          <p>Text, contact details, skills, education and projects extracted.</p>
+        </div>
+        <div class="stat" data-reveal data-delay="3">
+          <span class="stat-num" data-count="100" data-suffix="%">0</span>
+          <span class="stat-unit">pipeline availability</span>
+          <p>Two-tier fallback: cloud API first, local TF-IDF when it fails.</p>
+        </div>
+        <div class="stat" data-reveal data-delay="4">
+          <span class="stat-num" data-count="77" data-suffix="">0</span>
+          <span class="stat-unit">résumés indexed</span>
+          <p>Benchmarked across 11 job descriptions and 228 candidate records.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ══════════ FEATURES BENTO ══════════ -->
+  <section class="features" id="product">
+    <div class="shell">
+      <div class="section-head split" data-reveal>
+        <div>
+          <span class="kicker">One surface</span>
+          <h2 class="h2">Everything a recruiter<br />actually touches.</h2>
+        </div>
+        <p class="section-lede">
+          Seven tools became one. No context switches, no copy-paste between systems,
+          no candidate lost between a spreadsheet and an inbox.
+        </p>
+      </div>
+
+      <div class="bento">
+        <!-- 1 large -->
+        <article class="card card-lg spotlight" data-reveal>
+          <div class="card-visual visual-parse">
+            <div class="doc-stack">
+              <div class="doc doc-1">
+                <div class="doc-tag">PDF</div>
+                <span></span><span></span><span class="short"></span><span></span><span class="short"></span>
+              </div>
+              <div class="doc doc-2">
+                <div class="doc-tag">DOCX</div>
+                <span></span><span></span><span class="short"></span><span></span>
+              </div>
+              <div class="parse-scan"></div>
+            </div>
+            <div class="parse-out">
+              <div class="chip-row"><span class="chip">Python</span><span class="chip">PyTorch</span><span class="chip">MLOps</span></div>
+              <div class="line-note"><i></i> 56.7 ms · 5 fields extracted</div>
+            </div>
+          </div>
+          <div class="card-text">
+            <h3>Résumé ingestion that reads for you</h3>
+            <p>Drop a folder of PDFs and DOCX files. Contact details, skills, education, experience and projects are parsed into structured candidate records — no manual entry.</p>
+          </div>
+        </article>
+
+        <!-- 2 -->
+        <article class="card spotlight" data-reveal data-delay="1">
+          <div class="card-visual visual-rank">
+            <div class="rank-row"><span>Jordan L.</span><div class="rank-bar"><i style="--w:94%"></i></div><b>94</b></div>
+            <div class="rank-row"><span>Riya K.</span><div class="rank-bar"><i style="--w:88%"></i></div><b>88</b></div>
+            <div class="rank-row"><span>Marco T.</span><div class="rank-bar"><i style="--w:81%"></i></div><b>81</b></div>
+            <div class="rank-row dim"><span>Sana A.</span><div class="rank-bar"><i style="--w:64%"></i></div><b>64</b></div>
+          </div>
+          <div class="card-text">
+            <h3>High-throughput matching</h3>
+            <p>Rank every applicant against a role in milliseconds. 6,000+ comparisons per second, locally.</p>
+          </div>
+        </article>
+
+        <!-- 3 -->
+        <article class="card spotlight" data-reveal data-delay="2">
+          <div class="card-visual visual-fallback">
+            <div class="fb-node fb-top"><span class="fb-dot"></span>Cloud model</div>
+            <div class="fb-split">
+              <span class="fb-line"></span>
+              <span class="fb-badge">429 · rate limited</span>
+            </div>
+            <div class="fb-node fb-bottom"><span class="fb-dot dot-ok"></span>Local TF-IDF</div>
+            <div class="fb-caption">Fallback engaged · results unchanged</div>
+          </div>
+          <div class="card-text">
+            <h3>Two-tier resilience</h3>
+            <p>Cloud API first. Local similarity when it stalls or rate-limits. Your pipeline never goes dark.</p>
+          </div>
+        </article>
+
+        <!-- 4 -->
+        <article class="card spotlight" data-reveal>
+          <div class="card-visual visual-cal">
+            <div class="cal-head"><b>October</b><span>Week 2</span></div>
+            <div class="cal-grid">
+              <i class="muted"></i><i></i><i class="has"></i><i></i><i class="has two"></i><i></i><i class="muted"></i>
+              <i></i><i class="has"></i><i></i><i class="today"></i><i></i><i class="has"></i><i class="muted"></i>
+              <i class="muted"></i><i></i><i class="has"></i><i></i><i></i><i class="has"></i><i class="muted"></i>
+            </div>
+            <div class="cal-event"><span class="ce-dot"></span> Technical round · 10:00</div>
+          </div>
+          <div class="card-text">
+            <h3>Interviews, scheduled in place</h3>
+            <p>Month grid and agenda, live sync with Google Calendar, meeting links attached to the slot.</p>
+          </div>
+        </article>
+
+        <!-- 5 -->
+        <article class="card spotlight" data-reveal data-delay="1">
+          <div class="card-visual visual-stages">
+            <div class="stage-track">
+              <span class="stage done">Screening</span>
+              <span class="stage active">Interview</span>
+              <span class="stage">Offer</span>
+              <span class="stage">Hired</span>
+            </div>
+            <div class="stage-progress"><i></i></div>
+            <div class="stage-note">Moved by agent · feedback attached</div>
+          </div>
+          <div class="card-text">
+            <h3>Pipeline stages with a memory</h3>
+            <p>Every move carries scorecards, notes and performance feedback with it.</p>
+          </div>
+        </article>
+
+        <!-- 6 -->
+        <article class="card spotlight" data-reveal data-delay="2">
+          <div class="card-visual visual-batch">
+            <div class="batch-line"><span class="bchk on"></span>Jordan Lee <span class="btag ok">Next round</span></div>
+            <div class="batch-line"><span class="bchk on"></span>Riya Kapoor <span class="btag ok">Next round</span></div>
+            <div class="batch-line"><span class="bchk"></span>Marco Testa <span class="btag no">Notice</span></div>
+            <div class="batch-send"><span></span> 2 emails dispatched</div>
+          </div>
+          <div class="card-text">
+            <h3>Batch decisions, one click</h3>
+            <p>Accept or decline a whole shortlist; templated mail goes out automatically.</p>
+          </div>
+        </article>
+
+        <!-- 7 wide -->
+        <article class="card card-wide spotlight" data-reveal>
+          <div class="card-text">
+            <h3>Background jobs that keep working</h3>
+            <p>Email delivery, stage progression and heavy ranking run asynchronously on Celery + Redis. Close the tab. The queue does not.</p>
+            <ul class="mini-list">
+              <li><i></i>Email dispatch &amp; retries</li>
+              <li><i></i>Automated stage progression</li>
+              <li><i></i>Bulk ranking runs</li>
+            </ul>
+          </div>
+          <div class="card-visual visual-queue">
+            <div class="q-line"><span class="q-name">rank_candidates</span><span class="q-state run">running</span></div>
+            <div class="q-line"><span class="q-name">send_outreach_batch</span><span class="q-state ok">done</span></div>
+            <div class="q-line"><span class="q-name">parse_resume_bulk</span><span class="q-state ok">done</span></div>
+            <div class="q-line"><span class="q-name">advance_stage</span><span class="q-state wait">queued</span></div>
+            <div class="q-meter"><i></i></div>
+          </div>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <!-- ══════════ WORKFLOW ══════════ -->
+  <section class="workflow" id="workflow">
+    <div class="shell">
+      <div class="section-head center" data-reveal>
+        <span class="kicker">The pipeline</span>
+        <h2 class="h2">Five steps. No hand-offs.</h2>
+        <p class="section-lede center-lede">Each stage is the same product, the same data, the same candidate record.</p>
+      </div>
+
+      <div class="flow" id="flow">
+        <div class="flow-spine" aria-hidden="true"><i id="spineFill"></i></div>
+
+        <div class="flow-step" data-reveal>
+          <span class="flow-num">01</span>
+          <div class="flow-body">
+            <h3>Ingest</h3>
+            <p>Upload PDFs and DOCX in bulk. The parser extracts the structure and attributes each file to the right requisition.</p>
+            <span class="flow-meta">≈ 56.7 ms / document</span>
+          </div>
+        </div>
+
+        <div class="flow-step right" data-reveal>
+          <span class="flow-num">02</span>
+          <div class="flow-body">
+            <h3>Rank</h3>
+            <p>A local TF-IDF pass scores every candidate against the job description, with a cloud model in front when available.</p>
+            <span class="flow-meta">6,000+ matches / sec</span>
+          </div>
+        </div>
+
+        <div class="flow-step" data-reveal>
+          <span class="flow-num">03</span>
+          <div class="flow-body">
+            <h3>Review</h3>
+            <p>Open a candidate to see the semantic score, an executive summary and generated interview questions.</p>
+            <span class="flow-meta">score · summary · questions</span>
+          </div>
+        </div>
+
+        <div class="flow-step right" data-reveal>
+          <span class="flow-num">04</span>
+          <div class="flow-body">
+            <h3>Schedule &amp; reach out</h3>
+            <p>Book the slot on the calendar and send a templated invitation, offer or follow-up without leaving the record.</p>
+            <span class="flow-meta">Google Calendar · templated mail</span>
+          </div>
+        </div>
+
+        <div class="flow-step" data-reveal>
+          <span class="flow-num">05</span>
+          <div class="flow-body">
+            <h3>Decide</h3>
+            <p>Move the batch forward in one action. Accepted candidates get the next round, the rest get a considered reply.</p>
+            <span class="flow-meta">batch accept · batch notify</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ══════════ INTELLIGENCE ══════════ -->
+  <section class="intel" id="intelligence">
+    <div class="shell intel-grid">
+      <div class="intel-copy">
+        <span class="kicker" data-reveal>Agent console</span>
+        <h2 class="h2" data-reveal data-delay="1">Describe the hire.<br />The system runs it.</h2>
+        <p class="section-lede" data-reveal data-delay="2">
+          Say it in plain language. The agent creates the requisition, ranks the bench,
+          drafts the outreach and books the round — then reports back what it changed.
+        </p>
+
+        <div class="intel-points" data-reveal data-delay="3">
+          <div class="intel-point">
+            <span class="ip-ico"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3v3M12 18v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M3 12h3M18 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></svg></span>
+            <div><b>Natural-language actions</b><p>“Hire a Python ML Engineer” is a valid command, not a demo script.</p></div>
+          </div>
+          <div class="intel-point">
+            <span class="ip-ico"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3 4 7v6c0 5 3.5 7.5 8 8 4.5-.5 8-3 8-8V7l-8-4Z"/></svg></span>
+            <div><b>Runs on your infrastructure</b><p>Local models via Ollama, or a cloud provider — your call, per deployment.</p></div>
+          </div>
+          <div class="intel-point">
+            <span class="ip-ico"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 19V5M4 19h16"/><path d="m7 15 4-4 3 3 5-6"/></svg></span>
+            <div><b>Grounded in your data</b><p>Every answer is pulled from real candidates and real requisitions.</p></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="intel-demo" data-reveal data-delay="2">
+        <div class="console">
+          <div class="console-bar">
+            <span class="console-dot"></span> Agent console
+            <span class="console-status">connected</span>
+          </div>
+          <div class="console-body">
+            <div class="msg msg-user">Hire a Python ML Engineer for the platform team.</div>
+            <div class="msg msg-agent">
+              <span class="msg-av">AI</span>
+              <div class="msg-bubble">
+                Created <b>Senior ML Engineer</b> and ranked 77 résumés.
+                <div class="agent-actions">
+                  <span class="aa"><i class="ok"></i>Requisition created</span>
+                  <span class="aa"><i class="ok"></i>42 strong fits</span>
+                  <span class="aa"><i class="ok"></i>7 invite drafts</span>
+                </div>
+              </div>
+            </div>
+            <div class="msg msg-user">Book the top three for Thursday morning.</div>
+            <div class="msg msg-agent typing">
+              <span class="msg-av">AI</span>
+              <div class="msg-bubble">
+                <div class="typing-dots"><i></i><i></i><i></i></div>
+              </div>
+            </div>
+          </div>
+          <div class="console-input">
+            <span>Type an instruction…</span>
+            <span class="ci-send"><svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M3 20.5 21 12 3 3.5 3 10l12 2-12 2z"/></svg></span>
+          </div>
+        </div>
+        <div class="console-glow" aria-hidden="true"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ══════════ QUOTE ══════════ -->
+  <section class="quote-band">
+    <div class="shell">
+      <blockquote data-reveal>
+        <p>“We stopped <em>managing</em> a hiring process and started <em>reading</em> one.”</p>
+        <footer>
+          <span class="q-av">AM</span>
+          <div><b>Ava Moreno</b><small>Head of Talent · Series B platform team</small></div>
+        </footer>
+      </blockquote>
+    </div>
+  </section>
+
+  <!-- ══════════ CTA ══════════ -->
+  <section class="cta" id="access">
+    <div class="shell">
+      <div class="cta-panel" data-reveal>
+        <div class="cta-aurora" aria-hidden="true"></div>
+        <div class="cta-inner">
+          <span class="kicker kicker-light">Early access</span>
+          <h2 class="cta-title">Bring your pipeline<br />into one calm surface.</h2>
+          <p class="cta-sub">Seed the bench, upload a folder of CVs, and watch 77 candidates rank themselves in under a second.</p>
+          <div class="cta-actions">
+            <a href="#top" class="btn btn-lg btn-light magnet">
+              <span>Request access</span>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+            </a>
+            <a href="#product" class="btn btn-lg btn-outline-light">Explore the surface</a>
+          </div>
+          <p class="cta-note">Self-hosted · Docker Compose · no candidate data leaves your infrastructure</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<!-- ══════════ FOOTER ══════════ -->
+<footer class="footer">
+  <div class="shell footer-inner">
+    <div class="footer-brand">
+      <a class="brand" href="#top">
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none"><rect x="2" y="2" width="9" height="9" rx="2.5" fill="currentColor"/><rect x="13" y="2" width="9" height="9" rx="2.5" fill="currentColor" opacity=".35"/><rect x="2" y="13" width="9" height="9" rx="2.5" fill="currentColor" opacity=".35"/><rect x="13" y="13" width="9" height="9" rx="2.5" fill="currentColor"/></svg>
+        </span>
+        <span class="brand-name">Recruiter<span class="brand-light">Workflow</span></span>
+      </a>
+      <p>The unified hiring workflow.<br />Parse, rank, schedule, decide.</p>
+    </div>
+
+    <div class="footer-cols">
+      <div class="footer-col">
+        <h5>Product</h5>
+        <a href="#product">Overview</a>
+        <a href="#workflow">Pipeline</a>
+        <a href="#intelligence">Agent</a>
+        <a href="#metrics">Benchmarks</a>
+      </div>
+      <div class="footer-col">
+        <h5>Platform</h5>
+        <a href="#product">Résumé parsing</a>
+        <a href="#product">Matching</a>
+        <a href="#product">Scheduling</a>
+        <a href="#product">Outreach</a>
+      </div>
+      <div class="footer-col">
+        <h5>Resources</h5>
+        <a href="#workflow">How it works</a>
+        <a href="#metrics">Methodology</a>
+        <a href="#access">Request access</a>
+      </div>
+    </div>
+  </div>
+  <div class="shell footer-bottom">
+    <span>© 2026 Recruiter Workflow. Self-hosted under MIT.</span>
+    <span class="footer-stack">Django · Celery · Redis · TF-IDF</span>
+  </div>
+</footer>
+
+<script src="main.js"></script>
+</body>
+</html>

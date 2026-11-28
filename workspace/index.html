@@ -1,0 +1,620 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Recruiter Workflow — Workspace</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+<div class="grain" aria-hidden="true"></div>
+<div class="mesh" aria-hidden="true"><i class="m1"></i><i class="m2"></i><i class="m3"></i></div>
+
+<!-- ══════════ COVER ══════════ -->
+<div class="cover" id="cover">
+  <div class="cover-aurora" aria-hidden="true"><i class="b1"></i><i class="b2"></i><i class="b3"></i></div>
+  <div class="cover-grid" aria-hidden="true"></div>
+
+  <header class="cover-nav">
+    <div class="brand">
+      <span class="brand-mark">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none"><rect x="2" y="2" width="9" height="9" rx="2.5" fill="currentColor"/><rect x="13" y="2" width="9" height="9" rx="2.5" fill="currentColor" opacity=".35"/><rect x="2" y="13" width="9" height="9" rx="2.5" fill="currentColor" opacity=".35"/><rect x="13" y="13" width="9" height="9" rx="2.5" fill="currentColor"/></svg>
+      </span>
+      <span class="brand-name">Recruiter<span class="brand-light">Workflow</span></span>
+    </div>
+    <div class="cover-nav-right">
+      <span class="cover-note">local workspace · seeded bench</span>
+      <button class="btn btn-sm btn-dark" data-act="enter">
+        <span>Enter workspace</span>
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <div class="cover-copy">
+    <span class="eyebrow"><span class="dot-live"></span> 77 résumés · 6 roles · 14 candidates loaded</span>
+    <h1 class="cover-title">The hiring desk<br />that <em>works</em> with you.</h1>
+    <p class="cover-sub">This isn’t a pitch. Create a role, drop a CV, rank the bench, book a round, send the mail — every action below is live.</p>
+    <div class="cover-actions">
+      <button class="btn btn-lg btn-dark magnet" data-act="enter">
+        <span>Open the workspace</span>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+      </button>
+      <button class="btn btn-lg btn-ghost" data-act="enter-agent">
+        <span class="play-dot"><svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg></span>
+        Try the agent
+      </button>
+    </div>
+    <div class="cover-chips">
+      <span class="cc"><b>6,000+</b> matches/sec</span>
+      <span class="cc"><b>56.7ms</b> per résumé</span>
+      <span class="cc"><b>100%</b> fallback uptime</span>
+    </div>
+  </div>
+
+  <!-- mini product glimpse -->
+  <div class="cover-preview" id="coverPreview">
+    <div class="cp-window">
+      <div class="cp-bar"><i></i><i></i><i></i><span>workspace</span></div>
+      <div class="cp-body">
+        <div class="cp-side">
+          <span class="cp-logo"></span>
+          <span class="cp-line w70"></span><span class="cp-line w50"></span>
+          <span class="cp-line w60 active"></span><span class="cp-line w45"></span>
+        </div>
+        <div class="cp-main">
+          <div class="cp-row"><span class="cp-h"></span><span class="cp-tag"></span></div>
+          <div class="cp-stats"><i></i><i></i><i></i></div>
+          <div class="cp-card"><span class="cp-av"></span><span class="cp-line w55"></span><span class="cp-meter"><i></i></span></div>
+          <div class="cp-card"><span class="cp-av"></span><span class="cp-line w40"></span><span class="cp-meter"><i style="--w:78%"></i></span></div>
+          <div class="cp-card"><span class="cp-av"></span><span class="cp-line w60"></span><span class="cp-meter"><i style="--w:61%"></i></span></div>
+        </div>
+      </div>
+    </div>
+    <div class="cp-float cf-a"><span class="cf-dot"></span> CV parsed · 56.7ms</div>
+    <div class="cp-float cf-b"><b>94</b> match score</div>
+    <div class="cp-float cf-c"><span class="cf-check"></span> Interview booked</div>
+  </div>
+</div>
+
+<!-- ══════════ WORKSPACE ══════════ -->
+<div class="workspace" id="workspace" aria-hidden="true">
+
+  <!-- sidebar -->
+  <aside class="side">
+    <div class="side-top">
+      <div class="brand side-brand">
+        <span class="brand-mark">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none"><rect x="2" y="2" width="9" height="9" rx="2.5" fill="currentColor"/><rect x="13" y="2" width="9" height="9" rx="2.5" fill="currentColor" opacity=".35"/><rect x="2" y="13" width="9" height="9" rx="2.5" fill="currentColor" opacity=".35"/><rect x="13" y="13" width="9" height="9" rx="2.5" fill="currentColor"/></svg>
+        </span>
+        <span class="brand-name">Workflow</span>
+      </div>
+      <button class="side-collapse" data-act="cover" title="Back to cover">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m15 18-6-6 6-6"/></svg>
+      </button>
+    </div>
+
+    <nav class="side-nav" id="sideNav">
+      <span class="nav-rail" id="navRail" aria-hidden="true"></span>
+      <button class="nav-item is-active" data-view="roles">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="7" width="18" height="13" rx="2.5"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 12h18"/></svg>
+        <span>Job descriptions</span><b id="navCountRoles">0</b>
+      </button>
+      <button class="nav-item" data-view="resumes">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></svg>
+        <span>Résumés</span><b id="navCountResumes">0</b>
+      </button>
+      <button class="nav-item" data-view="candidates">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="9" cy="8" r="3.4"/><path d="M3 20a6 6 0 0 1 12 0M16 5.5a3.2 3.2 0 0 1 0 5.6M18 20a5.6 5.6 0 0 0-2-4.3"/></svg>
+        <span>Candidates</span><b id="navCountCands">0</b>
+      </button>
+      <button class="nav-item" data-view="calendar">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="5" width="18" height="16" rx="2.5"/><path d="M8 3v4M16 3v4M3 11h18"/></svg>
+        <span>Calendar</span><b id="navCountSlots">0</b>
+      </button>
+      <button class="nav-item" data-view="agent">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="m12 3 1.9 4.6L18.5 9.5l-4.6 1.9L12 16l-1.9-4.6L5.5 9.5l4.6-1.9z"/><path d="m18 15 .9 2.1 2.1.9-2.1.9L18 21l-.9-2.1-2.1-.9 2.1-.9z"/></svg>
+        <span>Agent console</span><b class="live"></b>
+      </button>
+      <button class="nav-item" data-view="settings">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-1.8-.3 1.6 1.6 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.6 1.6 0 0 0-1-1.5 1.6 1.6 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0 .3-1.8 1.6 1.6 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.6 1.6 0 0 0 1.5-1 1.6 1.6 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 1.8.3H9a1.6 1.6 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 1 1.5 1.6 1.6 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0-.3 1.8V9a1.6 1.6 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1z"/></svg>
+        <span>Settings</span>
+      </button>
+    </nav>
+
+    <div class="side-foot">
+      <div class="side-user">
+        <span class="avatar">AM</span>
+        <div><b>Ava Moreno</b><small>Talent lead</small></div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- main -->
+  <div class="work">
+    <header class="topbar">
+      <div class="crumb">
+        <span>Workspace</span>
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 6 6 6-6 6"/></svg>
+        <b id="crumbTitle">Job descriptions</b>
+      </div>
+      <div class="topbar-right">
+        <div class="mini-stat"><span id="tbPipeline">0</span><small>in pipeline</small></div>
+        <div class="mini-stat"><span id="tbBooked">0</span><small>booked</small></div>
+        <button class="tb-agent" data-view="agent">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m12 3 1.9 4.6L18.5 9.5l-4.6 1.9L12 16l-1.9-4.6L5.5 9.5l4.6-1.9z"/></svg>
+          Ask the agent <kbd>⌘K</kbd>
+        </button>
+      </div>
+    </header>
+
+    <main class="views" id="views">
+
+      <!-- ── ROLES ── -->
+      <section class="view is-active" id="v-roles">
+        <div class="view-head">
+          <div>
+            <h1>Open roles</h1>
+            <p>Track requisitions, required skills and candidate pipelines.</p>
+          </div>
+          <div class="head-actions">
+            <span class="count-pill" id="rolesCount">0 roles</span>
+            <button class="btn btn-dark" data-act="new-role">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>
+              New role
+            </button>
+          </div>
+        </div>
+
+        <div class="toolbar">
+          <label class="search">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+            <input id="roleSearch" type="text" placeholder="Search roles or skills…" />
+          </label>
+          <select class="select" id="deptFilter"><option value="">All departments</option></select>
+          <span class="toolbar-spacer"></span>
+          <span class="toolbar-hint">Click a role to open its pipeline</span>
+        </div>
+
+        <div class="role-grid" id="roleGrid"></div>
+      </section>
+
+      <!-- ── RESUMES ── -->
+      <section class="view" id="v-resumes">
+        <div class="view-head">
+          <div>
+            <h1>Résumé repository</h1>
+            <p>Drop PDF or DOCX files — each one is parsed into a candidate record.</p>
+          </div>
+          <div class="head-actions">
+            <span class="count-pill" id="resumesCount">0 résumés</span>
+            <button class="btn btn-ghost btn-icon" data-act="refresh-resumes" title="Refresh">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M21 12a9 9 0 1 1-3-6.7M21 3v6h-6"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <div class="upload-card">
+          <div class="dropzone" id="dropzone" tabindex="0">
+            <div class="dz-icon">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v2.5A2.5 2.5 0 0 0 6.5 21h11a2.5 2.5 0 0 0 2.5-2.5V16"/></svg>
+            </div>
+            <div class="dz-text">
+              <b>Drop candidate CVs here</b>
+              <span>PDF or DOCX · parsed and ranked instantly</span>
+            </div>
+            <label class="dz-target" id="dzTargetWrap">
+              <span>Target role</span>
+              <select id="uploadRole" class="select"></select>
+            </label>
+            <button class="btn btn-dark btn-sm" data-act="browse">Browse files</button>
+            <input type="file" id="fileInput" accept=".pdf,.docx" multiple hidden />
+          </div>
+
+          <div class="upload-progress" id="uploadProgress">
+            <div class="up-head"><span id="uploadLabel">Parsing…</span><b id="uploadPct">0%</b></div>
+            <div class="up-track"><i id="uploadFill"></i></div>
+          </div>
+        </div>
+
+        <div class="toolbar">
+          <label class="search">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+            <input id="resumeSearch" type="text" placeholder="Search name, email or role…" />
+          </label>
+        </div>
+
+        <div class="table-card">
+          <table class="data-table" id="resumeTable">
+            <thead>
+              <tr>
+                <th>Candidate</th><th>Email</th><th>Applied role</th><th>Source</th><th>Added</th>
+                <th class="ta-r">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="resumeBody"></tbody>
+          </table>
+          <div class="table-empty" id="resumeEmpty" hidden>No résumés yet. Drop a few files above.</div>
+        </div>
+      </section>
+
+      <!-- ── CANDIDATES ── -->
+      <section class="view" id="v-candidates">
+        <div class="view-head">
+          <div>
+            <h1>Candidates</h1>
+            <p>Ranked by fit. Review, shortlist and move people through the pipeline.</p>
+          </div>
+          <div class="head-actions">
+            <span class="count-pill" id="candCount">0 candidates</span>
+            <button class="btn btn-ghost btn-icon" data-act="rerank" title="Re-rank against role">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M3 17l5-6 4 3 5-8 4 4"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <div class="segmented" id="candTabs">
+          <button class="seg is-active" data-tab="all">All</button>
+          <button class="seg" data-tab="strong">Strong fit <b id="segStrong">0</b></button>
+          <button class="seg" data-tab="pipeline">In pipeline <b id="segPipeline">0</b></button>
+          <button class="seg" data-tab="selected">Selected <b id="segSelected">0</b></button>
+        </div>
+
+        <div class="toolbar">
+          <label class="search">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+            <input id="candSearch" type="text" placeholder="Search candidates…" />
+          </label>
+          <select class="select" id="candRoleFilter"><option value="">All roles</option></select>
+          <select class="select" id="candStatusFilter">
+            <option value="">All statuses</option>
+            <option>New</option><option>Screening</option><option>Interview</option>
+            <option>Offer</option><option>Hired</option><option>Rejected</option>
+          </select>
+          <select class="select" id="candSort">
+            <option value="score-desc">Score · high → low</option>
+            <option value="score-asc">Score · low → high</option>
+            <option value="name-asc">Name · A → Z</option>
+          </select>
+          <span class="toolbar-spacer"></span>
+          <button class="btn btn-ghost btn-sm" id="clearRoleFilter" hidden>
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18M6 6l12 12"/></svg>
+            Clear role filter
+          </button>
+        </div>
+
+        <div class="batch-bar" id="batchBar">
+          <div class="batch-left">
+            <span class="batch-check"></span>
+            <b id="batchCount">0 selected</b>
+            <span class="batch-sub">Batch decisions notify candidates automatically</span>
+          </div>
+          <div class="batch-right">
+            <button class="btn btn-ghost btn-sm" data-act="select-strong">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M13 2 4.5 13H11l-1 9 8.5-11H12z"/></svg>
+              Select high fit
+            </button>
+            <button class="btn btn-dark btn-sm" data-act="batch-decide">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m22 2-7 20-4-9-9-4z"/></svg>
+              Review &amp; send
+            </button>
+          </div>
+        </div>
+
+        <div class="table-card">
+          <table class="data-table cand-table">
+            <thead>
+              <tr>
+                <th class="col-check"><input type="checkbox" class="cbx" id="selectAllCand" /></th>
+                <th data-sort="name">Candidate</th>
+                <th data-sort="role">Target role</th>
+                <th data-sort="score">Match</th>
+                <th>Stage</th>
+                <th>Contact</th>
+                <th class="ta-r">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="candBody"></tbody>
+          </table>
+          <div class="table-empty" id="candEmpty" hidden>No candidates match these filters.</div>
+        </div>
+      </section>
+
+      <!-- ── CALENDAR ── -->
+      <section class="view" id="v-calendar">
+        <div class="view-head">
+          <div>
+            <h1>Interview calendar</h1>
+            <p>Booked rounds, meeting links and the day-by-day schedule.</p>
+          </div>
+          <div class="head-actions">
+            <span class="count-pill" id="calBooked">0 booked</span>
+            <button class="btn btn-dark" data-act="new-slot">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>
+              Book slot
+            </button>
+          </div>
+        </div>
+
+        <div class="segmented" id="calTabs">
+          <button class="seg is-active" data-cal="month">Month grid</button>
+          <button class="seg" data-cal="agenda">Upcoming schedule <b id="agendaCount">0</b></button>
+        </div>
+
+        <div class="cal-toolbar" id="calMonthTools">
+          <div class="cal-nav">
+            <button class="icon-btn" data-act="cal-prev">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m15 18-6-6 6-6"/></svg>
+            </button>
+            <h2 id="calLabel">Month</h2>
+            <button class="icon-btn" data-act="cal-next">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 6 6 6-6 6"/></svg>
+            </button>
+            <button class="btn btn-ghost btn-sm" data-act="cal-today">Today</button>
+          </div>
+          <div class="cal-legend">
+            <span><i class="lg lg-tech"></i>Technical</span>
+            <span><i class="lg lg-screen"></i>Screening</span>
+            <span><i class="lg lg-multi"></i>Multiple</span>
+          </div>
+        </div>
+
+        <div class="cal-workspace" id="calWorkspace">
+          <div class="cal-grid-card">
+            <div class="cal-weekdays">
+              <span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span>
+            </div>
+            <div class="cal-days" id="calDays"></div>
+          </div>
+          <div class="cal-panel">
+            <div class="cal-panel-head">
+              <div>
+                <small id="calPanelDow">Today</small>
+                <h3 id="calPanelDate">—</h3>
+              </div>
+              <div class="cal-panel-actions">
+                <span class="count-pill sm" id="calPanelCount">0</span>
+                <button class="btn btn-ghost btn-sm" data-act="new-slot">+ Slot</button>
+              </div>
+            </div>
+            <div class="cal-slots" id="calPanelList"></div>
+          </div>
+        </div>
+
+        <div class="table-card" id="calAgenda" hidden>
+          <table class="data-table">
+            <thead><tr><th>When</th><th>Candidate</th><th>Role</th><th>Round</th><th>Meeting</th><th class="ta-r">Actions</th></tr></thead>
+            <tbody id="calAgendaBody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- ── AGENT ── -->
+      <section class="view" id="v-agent">
+        <div class="view-head">
+          <div>
+            <h1>Agent console</h1>
+            <p>Describe the hire in plain language. Every command mutates the workspace.</p>
+          </div>
+          <div class="head-actions">
+            <span class="count-pill" id="agentCount">0 actions</span>
+            <button class="btn btn-ghost btn-icon" data-act="agent-clear" title="Clear conversation">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 7h16M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2M6 7l1 13h10l1-13"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <div class="agent-shell">
+          <div class="agent-log" id="agentLog"></div>
+          <div class="agent-chips" id="agentChips">
+            <button class="chip-btn" data-cmd="Hire a Python ML Engineer">Hire a Python ML Engineer</button>
+            <button class="chip-btn" data-cmd="Rank candidates for Senior ML Engineer">Rank candidates</button>
+            <button class="chip-btn" data-cmd="List open roles">List open roles</button>
+            <button class="chip-btn" data-cmd="Schedule the top candidate for Thursday 10:00">Schedule top candidate</button>
+          </div>
+          <div class="agent-input">
+            <input id="agentInput" type="text" placeholder="Type an instruction, e.g. “hire a UI/UX designer”…" autocomplete="off" />
+            <button class="agent-send" data-act="agent-send">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><path d="M3 20.5 21 12 3 3.5 3 10l12 2-12 2z"/></svg>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ── SETTINGS ── -->
+      <section class="view" id="v-settings">
+        <div class="view-head">
+          <div>
+            <h1>Settings</h1>
+            <p>Outreach templates and the seeded workspace state.</p>
+          </div>
+        </div>
+
+        <div class="settings-grid">
+          <div class="panel">
+            <div class="panel-head"><h3>Email templates</h3><span class="count-pill sm">placeholders</span></div>
+            <label class="field">
+              <span>Template</span>
+              <select class="select" id="tplSelect">
+                <option value="interview">Interview invitation</option>
+                <option value="offer">Job offer</option>
+                <option value="rejection">Rejection</option>
+                <option value="follow_up">Follow-up</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>Subject pattern</span>
+              <input class="input" id="tplSubject" type="text" />
+            </label>
+            <label class="field">
+              <span>Body pattern</span>
+              <textarea class="input" id="tplBody" rows="8"></textarea>
+            </label>
+            <div class="panel-tip">
+              Placeholders: <code>#name</code> <code>#position</code> <code>#stage</code> <code>#date</code>
+            </div>
+            <button class="btn btn-dark" data-act="save-tpl">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2Z"/><path d="M17 21v-8H7v8M7 3v5h8"/></svg>
+              Save template
+            </button>
+          </div>
+
+          <div class="panel">
+            <div class="panel-head"><h3>Workspace</h3></div>
+            <div class="kv"><span>Roles</span><b id="stRoles">0</b></div>
+            <div class="kv"><span>Candidates</span><b id="stCands">0</b></div>
+            <div class="kv"><span>Booked interviews</span><b id="stSlots">0</b></div>
+            <div class="kv"><span>Average fit</span><b id="stAvg">0%</b></div>
+            <div class="kv"><span>Emails sent</span><b id="stEmails">0</b></div>
+            <p class="panel-note">This workspace is client-side only. Nothing is persisted or transmitted — reload restores the seeded bench.</p>
+            <button class="btn btn-ghost" data-act="reset">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 12a9 9 0 1 1-3-6.7M21 3v6h-6"/></svg>
+              Reset demo data
+            </button>
+          </div>
+        </div>
+      </section>
+
+    </main>
+  </div>
+</div>
+
+<!-- ══════════ CANDIDATE DRAWER ══════════ -->
+<div class="drawer-layer" id="drawerLayer" aria-hidden="true">
+  <div class="drawer-backdrop" data-act="close-drawer"></div>
+  <aside class="drawer" id="drawer" role="dialog" aria-modal="true">
+    <div class="drawer-head">
+      <span class="avatar lg" id="drAvatar">—</span>
+      <div class="dr-id">
+        <div class="dr-name-row">
+          <h2 id="drName">Candidate</h2>
+          <span class="score-pill" id="drScore">0%</span>
+          <span class="status-badge" id="drStatus">New</span>
+        </div>
+        <div class="dr-meta">
+          <span id="drRole"></span><i>·</i><span id="drEmail"></span><i>·</i><span id="drPhone"></span><i>·</i><span id="drId"></span>
+        </div>
+      </div>
+      <button class="btn btn-ghost btn-xs" data-act="dr-view-cv" title="View CV">View CV</button>
+      <button class="icon-btn" data-act="close-drawer" title="Close">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18M6 6l12 12"/></svg>
+      </button>
+    </div>
+
+    <div class="drawer-tabs" id="drTabs">
+      <button class="dtab is-active" data-dtab="eval">Evaluation</button>
+      <button class="dtab" data-dtab="ai">AI analysis</button>
+      <button class="dtab" data-dtab="outreach">Outreach</button>
+    </div>
+
+    <div class="drawer-body">
+      <!-- eval -->
+      <div class="dpanel is-active" id="dr-panel-eval">
+        <div class="stage-track-lg" id="drStages"></div>
+        <div class="panel inset">
+          <div class="field-row">
+            <label class="field">
+              <span>Outcome · <b id="drRoundName">Screen call</b></span>
+              <select class="select" id="drOutcome">
+                <option value="Pending">In progress / pending</option>
+                <option value="Completed">Passed / completed</option>
+                <option value="Failed">Failed / rejected</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>Interview date</span>
+              <input class="input" id="drDate" type="datetime-local" />
+            </label>
+          </div>
+          <label class="field">
+            <span>Interviewer notes</span>
+            <textarea class="input" id="drNotes" rows="5" placeholder="Feedback, scorecard, technical observations…"></textarea>
+          </label>
+          <div class="panel-actions">
+            <div class="row-gap">
+              <button class="btn btn-ghost btn-sm" data-act="dr-prev">Previous</button>
+              <button class="btn btn-ghost btn-sm" data-act="dr-next">Next</button>
+            </div>
+            <button class="btn btn-dark btn-sm" data-act="dr-save-eval">Save evaluation</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- ai -->
+      <div class="dpanel" id="dr-panel-ai">
+        <div class="ai-banner">
+          <div class="ai-ring" id="drRing"><svg viewBox="0 0 42 42"><circle cx="21" cy="21" r="18" class="ring-t"/><circle cx="21" cy="21" r="18" class="ring-f" id="drRingFill"/></svg><b id="drRingTxt">0</b></div>
+          <div>
+            <h4>Semantic fit</h4>
+            <p id="drExplain">Ranked against the requisition with the local TF-IDF pipeline.</p>
+          </div>
+        </div>
+        <div class="panel inset">
+          <div class="panel-head"><h3>Executive summary</h3><button class="btn btn-ghost btn-xs" data-act="dr-gen-summary">Regenerate</button></div>
+          <p class="muted-text" id="drSummary">No summary yet — generate one for this candidate.</p>
+        </div>
+        <div class="panel inset">
+          <div class="panel-head"><h3>Recommended questions</h3><button class="btn btn-ghost btn-xs" data-act="dr-gen-questions">Generate</button></div>
+          <ul class="q-list" id="drQuestions"></ul>
+        </div>
+      </div>
+
+      <!-- outreach -->
+      <div class="dpanel" id="dr-panel-outreach">
+        <div class="panel inset">
+          <div class="panel-head">
+            <h3>Email candidate</h3>
+            <div class="row-gap">
+              <select class="select sm" id="drTplSelect">
+                <option value="interview_scheduling">Interview invite</option>
+                <option value="offer">Offer letter</option>
+                <option value="rejection">Polite rejection</option>
+                <option value="follow_up">Status follow-up</option>
+              </select>
+              <button class="btn btn-ghost btn-xs" data-act="dr-draft">Auto-Draft</button>
+            </div>
+          </div>
+          <label class="field"><span>Subject</span><input class="input" id="drEmailSubject" type="text" placeholder="Draft an email first…" /></label>
+          <label class="field"><span>Body</span><textarea class="input" id="drEmailBody" rows="7" placeholder="Draft an email first…"></textarea></label>
+          <div class="panel-actions right">
+            <button class="btn btn-ghost btn-sm" data-act="dr-copy">Copy</button>
+            <button class="btn btn-dark btn-sm" data-act="dr-send">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m22 2-7 20-4-9-9-4z"/></svg>
+              Send
+            </button>
+          </div>
+        </div>
+
+        <div class="panel inset">
+          <div class="panel-head"><h3>Schedule a round</h3></div>
+          <div class="field-row">
+            <label class="field"><span>Round</span><input class="input" id="drSlotTitle" type="text" value="Technical round" /></label>
+            <label class="field"><span>Date</span><input class="input" id="drSlotDate" type="date" /></label>
+          </div>
+          <div class="field-row">
+            <label class="field"><span>Time</span><input class="input" id="drSlotTime" type="time" value="10:00" /></label>
+            <label class="field"><span>Meeting link</span><input class="input" id="drSlotLink" type="url" placeholder="https://meet.google.com/…" /></label>
+          </div>
+          <div class="panel-actions right">
+            <button class="btn btn-dark btn-sm" data-act="dr-slot">Book this slot</button>
+          </div>
+        </div>
+
+        <div class="panel inset">
+          <div class="panel-head"><h3>Booked rounds</h3></div>
+          <div class="meeting-list" id="drMeetings"></div>
+        </div>
+      </div>
+    </div>
+  </aside>
+</div>
+
+<div class="modal-layer" id="modalLayer" aria-hidden="true"></div>
+<div class="toasts" id="toasts" aria-live="polite"></div>
+
+<script src="app.js"></script>
+</body>
+</html>

@@ -90,16 +90,23 @@ def seed_exact_resume_benchmark_data():
         assert len(jds) == 11, f"Expected 11 JDs, got {len(jds)}"
         print(f"Created {len(jds)} Job Descriptions.")
 
-        print("--- Step 4: Seeding Exactly 77 Resumes ---")
+        print("--- Step 4: Seeding 5 Test Resumes ---")
         os.makedirs("./uploads", exist_ok=True)
         resumes = []
         random.seed(42)  # For reproducible test benchmarks
+        test_emails = [
+            "preethisff@gmail.com",
+            "preethis23yt@gmail.com",
+            "rithis1604@gmail.com",
+            "havinguselessmail@gmail.com",
+            "david.kim@techcorp.com"
+        ]
 
-        for i in range(1, 78):
+        for i in range(1, 6):
             fname = FIRST_NAMES[(i - 1) % len(FIRST_NAMES)]
             lname = LAST_NAMES[(i - 1) % len(LAST_NAMES)]
             c_name = f"{fname} {lname}"
-            c_email = f"{fname.lower()}.{lname.lower()}{i}@example.com"
+            c_email = test_emails[i - 1]
             c_phone = f"+1 (555) {100 + i:03d}-{2000 + i:04d}"
             exp_years = (i % 8) + 2
             skills = SAMPLE_SKILLS[(i - 1) % len(SAMPLE_SKILLS)]
@@ -140,32 +147,21 @@ def seed_exact_resume_benchmark_data():
         db.commit()
         for r in resumes:
             db.refresh(r)
-        assert len(resumes) == 77, f"Expected 77 Resumes, got {len(resumes)}"
+        assert len(resumes) == 5, f"Expected 5 Resumes, got {len(resumes)}"
         print(f"Created {len(resumes)} Resumes.")
 
-        print("--- Step 5: Seeding Exactly 228 Candidate Profiles ---")
+        print("--- Step 5: Seeding 5 Candidate Profiles ---")
         candidates = []
         candidate_count = 0
-        target_candidates = 228
+        target_candidates = 5
 
         # Distribute mappings across all 11 JDs and 77 Resumes deterministically
         pairs_set = set()
         
-        # 1. First ensure every resume has at least 2 JD applications (77 * 2 = 154)
+        # 1. Provide exactly one application per resume
         for r_idx, resume in enumerate(resumes):
             jd_primary = jds[r_idx % len(jds)]
-            jd_secondary = jds[(r_idx + 1) % len(jds)]
-            for jd in [jd_primary, jd_secondary]:
-                pairs_set.add((jd.id, resume.id))
-
-        # 2. Add remaining pairs until exactly 228 candidate records are formed
-        r_cycle = 0
-        while len(pairs_set) < target_candidates:
-            resume = resumes[r_cycle % len(resumes)]
-            jd_idx = (r_cycle * 3 + len(pairs_set)) % len(jds)
-            jd = jds[jd_idx]
-            pairs_set.add((jd.id, resume.id))
-            r_cycle += 1
+            pairs_set.add((jd_primary.id, resume.id))
 
         for jd_id, resume_id in list(pairs_set)[:target_candidates]:
             sim_score = round(random.uniform(65.0, 98.5), 1)
@@ -182,7 +178,7 @@ def seed_exact_resume_benchmark_data():
             candidates.append(cand)
 
         db.commit()
-        assert len(candidates) == 228, f"Expected 228 Candidates, got {len(candidates)}"
+        assert len(candidates) == 5, f"Expected 5 Candidates, got {len(candidates)}"
         print(f"Created {len(candidates)} Candidate Profiles.")
 
         total_jds = db.query(JobDescription).count()
@@ -191,8 +187,8 @@ def seed_exact_resume_benchmark_data():
 
         print("\n=== Benchmark Seed Verification ===")
         print(f"[OK] Job Descriptions: {total_jds} (Target: 11)")
-        print(f"[OK] Resumes:          {total_res} (Target: 77)")
-        print(f"[OK] Candidate Records:{total_cands} (Target: 228)")
+        print(f"[OK] Resumes:          {total_res} (Target: 5)")
+        print(f"[OK] Candidate Records:{total_cands} (Target: 5)")
         print("Database is seeded and verified!")
 
     finally:

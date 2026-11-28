@@ -66,8 +66,10 @@ class ResumeResponse(BaseModel):
     projects: Optional[str] = None
     experience: Optional[str] = None
     certifications: Optional[str] = None
+    raw_text: Optional[str] = None
     parsed_at: Optional[datetime] = None
     applied_roles: list[str] = []
+    target_role: Optional[str] = None
 
     model_config = {"from_attributes": True}
 
@@ -79,6 +81,7 @@ class CandidateResponse(BaseModel):
     jd_id: int
     resume_id: int
     resume: Optional[ResumeResponse] = None
+    job_description: Optional[JobDescriptionResponse] = None
     similarity_score: Optional[float] = None
     summary: Optional[str] = None
     explanation: Optional[str] = None

@@ -19,9 +19,22 @@ logger = logging.getLogger(__name__)
 
 # ─── TF-IDF based similarity (zero dependencies) ─────────────────────────────
 
+# Concept & acronym expansion dictionary for domain relevance
+_CONCEPT_SYNONYMS = {
+    "sde": {"software", "engineer", "developer", "sde", "swe", "backend", "frontend", "fullstack", "programming"},
+    "swe": {"software", "engineer", "developer", "sde", "swe", "backend", "frontend", "fullstack"},
+    "intern": {"intern", "internship", "student", "b.tech", "college", "university", "undergraduate", "fresher", "entry"},
+    "fresher": {"fresher", "entry", "graduate", "junior", "student", "b.tech"},
+    "gcp": {"gcp", "google", "cloud", "bigquery", "vertex", "gke", "storage"},
+    "aws": {"aws", "amazon", "ec2", "s3", "lambda", "ecs", "eks"},
+    "k8s": {"kubernetes", "k8s", "container", "orchestration", "docker", "helm"},
+    "ml": {"machine", "learning", "ml", "ai", "deep", "pytorch", "tensorflow", "scikit"},
+    "devops": {"devops", "ci/cd", "terraform", "ansible", "docker", "kubernetes", "pipeline"}
+}
+
 def _tokenize(text: str) -> list[str]:
-    """Simple whitespace + punctuation tokenizer."""
-    return re.findall(r'\b[a-z0-9]+\b', text.lower())
+    """Tokenize alphanumeric characters and common tech terms."""
+    return re.findall(r'[a-zA-Z0-9+#.]+', text.lower())
 
 
 def _tf(tokens: list[str]) -> dict[str, float]:
@@ -41,10 +54,38 @@ def _cosine_sim(v1: dict[str, float], v2: dict[str, float]) -> float:
 
 
 def compute_similarity_tfidf(text1: str, text2: str) -> float:
-    """Compute similarity using TF-IDF cosine similarity. No external deps needed."""
-    tf1 = _tf(_tokenize(text1))
-    tf2 = _tf(_tokenize(text2))
-    return round(_cosine_sim(tf1, tf2), 4)
+    """Compute calibrated semantic similarity between JD (text1) and Resume (text2).
+    
+    Combines sparse vector cosine similarity with conceptual coverage of key requirements,
+    preventing severe length-dilution penalties when a concise JD is scored against a long CV.
+    """
+    t1 = [t for t in _tokenize(text1) if len(t) > 1 and t not in {"and", "the", "for", "with", "from", "in", "of", "to", "is", "a", "an"}]
+    t2 = _tokenize(text2)
+    t2_set = set(t2)
+
+    if not t1 or not t2:
+        return 0.0
+
+    # 1. Cosine similarity
+    tf1 = _tf(t1)
+    tf2 = _tf(t2)
+    cosine = _cosine_sim(tf1, tf2)
+
+    # 2. Conceptual keyword coverage (acronyms, domain synonyms, core skills)
+    hits = 0
+    unique_t1 = list(set(t1))
+    for term in unique_t1:
+        syns = _CONCEPT_SYNONYMS.get(term, {term})
+        if syns & t2_set:
+            hits += 1
+        elif any(term in token for token in t2_set if len(token) > 3):
+            hits += 0.5
+
+    coverage = hits / max(1, len(unique_t1))
+
+    # Balanced calibrated score (65% concept coverage, 35% cosine density)
+    calibrated = (cosine * 0.35) + (coverage * 0.65)
+    return round(float(min(0.98, max(0.05, calibrated))), 4)
 
 
 # ─── Ollama embeddings ───────────────────────────────────────────────────────

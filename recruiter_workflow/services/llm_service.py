@@ -30,13 +30,69 @@ def _call_llm(
     """Call the configured LLM provider. Returns the response text or None on failure."""
     provider = settings.LLM_PROVIDER.lower()
     
-    if provider == "ollama":
+    if provider == "gemini":
+        return _call_gemini(system_prompt, user_prompt, max_tokens, temperature, tools)
+    elif provider == "ollama":
         return _call_ollama(system_prompt, user_prompt, max_tokens, temperature, tools)
     elif provider == "openai":
         return _call_openai(system_prompt, user_prompt, max_tokens, temperature, tools)
     else:
+        # Fallback to Gemini if API key is present
+        if settings.GEMINI_API_KEY or os.environ.get("GEMINI_API_KEY"):
+            return _call_gemini(system_prompt, user_prompt, max_tokens, temperature, tools)
         logger.warning(f"Unknown LLM provider: {provider}")
         return None
+
+
+def _call_gemini(
+    system_prompt: str,
+    user_prompt: str,
+    max_tokens: int = 1200,
+    temperature: float = 0.3,
+    tools: Optional[list] = None,
+) -> Optional[str]:
+    """Call Google Gemini API using httpx."""
+    key = settings.GEMINI_API_KEY or os.environ.get("GEMINI_API_KEY")
+    if not key:
+        logger.warning("Gemini API key not set")
+        return None
+
+    candidate_models = ["gemini-flash-latest", "gemini-flash-lite-latest", "gemma-4-26b-a4b-it"]
+    unique_models = candidate_models
+
+    import httpx
+
+    full_prompt = f"{system_prompt}\n\nUser request: {user_prompt}" if system_prompt else user_prompt
+    payload = {
+        "contents": [{"parts": [{"text": full_prompt}]}],
+        "generationConfig": {
+            "temperature": temperature,
+            "maxOutputTokens": max_tokens,
+        }
+    }
+
+    for m in unique_models:
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{m}:generateContent?key={key}"
+        try:
+            with httpx.Client(timeout=10.0) as client:
+                res = client.post(url, json=payload)
+                if res.status_code == 200:
+                    data = res.json()
+                    candidates = data.get("candidates", [])
+                    if candidates and "content" in candidates[0]:
+                        parts = candidates[0]["content"].get("parts", [])
+                        if parts and "text" in parts[0]:
+                            return parts[0]["text"].strip()
+                elif res.status_code in (400, 404, 429, 500, 502, 503):
+                    logger.warning(f"Gemini API returned status {res.status_code} for {m}, trying next model...")
+                    continue
+                else:
+                    logger.warning(f"Gemini API returned status {res.status_code} for {m}: {res.text[:150]}")
+        except Exception as e:
+            logger.error(f"Gemini API call error for {m}: {e}")
+            continue
+
+    return None
 
 
 def _call_ollama(
@@ -121,12 +177,66 @@ def call_llm_with_tools(
     """
     provider = settings.LLM_PROVIDER.lower()
     
-    if provider == "ollama":
+    if provider == "gemini":
+        return _call_gemini_with_tools(system_prompt, user_prompt, tools, temperature)
+    elif provider == "ollama":
         return _call_ollama_with_tools(system_prompt, user_prompt, tools, temperature)
     elif provider == "openai":
         return _call_openai_with_tools(system_prompt, user_prompt, tools, temperature)
     else:
+        if settings.GEMINI_API_KEY or os.environ.get("GEMINI_API_KEY"):
+            return _call_gemini_with_tools(system_prompt, user_prompt, tools, temperature)
         return {"content": "No LLM provider configured.", "tool_calls": []}
+
+
+def _call_gemini_with_tools(
+    system_prompt: str,
+    user_prompt: str,
+    tools: list[dict],
+    temperature: float = 0.1,
+) -> dict:
+    """Call Gemini for agentic behavior with structured tool-calling support."""
+    tools_desc = "\n".join([
+        f"- `{t.get('function', t).get('name')}`: {t.get('function', t).get('description')}. Args: {json.dumps(list(t.get('function', t).get('parameters', {}).get('properties', {}).keys()))}"
+        for t in tools
+    ])
+    
+    augmented_system = (
+        f"{system_prompt}\n\n"
+        f"AVAILABLE TOOLS:\n{tools_desc}\n\n"
+        "INSTRUCTIONS FOR TOOL EXECUTION:\n"
+        "1. If a database action or tool is needed (such as creating a JD, ranking candidates, scheduling, sending emails, or searching roles), reply ONLY with a JSON block:\n"
+        "```json\n"
+        "{\n"
+        '  "tool_call": {\n'
+        '    "name": "<tool_name>",\n'
+        '    "arguments": { ... }\n'
+        "  }\n"
+        "}\n"
+        "```\n"
+        "2. If answering the recruiter's question, discussing candidate fits, analyzing resume strengths/weaknesses, comparing candidates, or providing strategic advice, provide a rich, detailed, well-formatted Markdown response directly WITHOUT calling any tool."
+    )
+    
+    resp_text = _call_gemini(augmented_system, user_prompt, max_tokens=1500, temperature=temperature)
+    if not resp_text:
+        return {"content": "", "tool_calls": []}
+    
+    # Parse potential tool call in JSON fence
+    tool_pattern = re.search(r"```(?:json)?\s*(\{[\s\S]*?\"tool_call\"[\s\S]*?\})\s*```", resp_text)
+    if tool_pattern:
+        try:
+            parsed = json.loads(tool_pattern.group(1))
+            tc = parsed.get("tool_call", {})
+            if tc.get("name"):
+                clean_content = re.sub(r"```(?:json)?\s*\{[\s\S]*?\"tool_call\"[\s\S]*?\}\s*```", "", resp_text).strip()
+                return {
+                    "content": clean_content,
+                    "tool_calls": [{"name": tc["name"], "arguments": tc.get("arguments", {})}]
+                }
+        except Exception as pe:
+            logger.debug(f"Failed to parse tool call from Gemini response: {pe}")
+            
+    return {"content": resp_text, "tool_calls": []}
 
 
 def _call_ollama_with_tools(
@@ -233,7 +343,7 @@ def generate_summary(resume_text: str, jd_text: str) -> str:
             "Highlight matching skills, experience gaps, and overall fit."
         ),
         user_prompt=f"Job Description:\n{jd_text[:2000]}\n\nResume:\n{resume_text[:2000]}",
-        max_tokens=200,
+        max_tokens=400,
         temperature=0.3,
     )
     return result if result else _heuristic_summary(resume_text, jd_text)
@@ -257,9 +367,16 @@ def generate_interview_questions(resume_text: str, jd_text: str, count: int = 5)
     )
     
     if result:
-        questions = [q.lstrip("0123456789. )-").strip() for q in result.split("\n") if q.strip()]
+        questions = [q.lstrip("0123456789. )-*•").strip() for q in result.split("\n") if q.strip() and len(q.strip()) > 10]
+        if len(questions) >= count:
+            return questions[:count]
+        # Backfill if LLM generated fewer than requested count
+        fallbacks = _fallback_questions(count)
+        for fb in fallbacks:
+            if fb not in questions and len(questions) < count:
+                questions.append(fb)
         return questions[:count]
-    
+
     return _fallback_questions(count)
 
 
