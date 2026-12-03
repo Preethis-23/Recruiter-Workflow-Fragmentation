@@ -95,10 +95,12 @@
   });
 
   const state = {
+    debugMode: false,
     roles: [],
     resumes: [],
     candidates: [],
     slots: [],
+    replies: [],
     templates: seedTemplates(),
     emails: 0,
     agent: [],
@@ -127,12 +129,15 @@
 
   const loadFromBackend = async () => {
     try {
-      const [jds, cands, resumes, meetings] = await Promise.all([
+      const [jds, cands, resumes, meetings, health] = await Promise.all([
         apiFetch("/jds/"),
         apiFetch("/candidates/"),
         apiFetch("/resumes/"),
         apiFetch("/meetings/").catch(() => []),
+        fetch("/health").then((r) => r.json()).catch(() => ({ debug: false })),
       ]);
+
+      state.debugMode = Boolean(health && health.debug);
 
       state.roles = (jds || []).map((j) => ({
         id: String(j.id),
@@ -165,6 +170,7 @@
           notes: c.notes || "",
           ai: c.summary || null,
           explanation: c.explanation || null,
+          skills: (r.skills || "").split(/[,\n]/).map((s) => s.replace(/^[•\-*]\s*/, "").trim()).filter(Boolean),
           questions: c.interview_questions
             ? c.interview_questions.split("\n").map((q) => q.trim()).filter(Boolean)
             : null,
@@ -199,11 +205,6 @@
       const sentCount = (cands || []).filter((c) => c.email_status === "Sent").length;
       state.emails = sentCount;
 
-      const eyebrow = $("#cover .eyebrow");
-      if (eyebrow) {
-        eyebrow.innerHTML = `<span class="dot-live"></span> ${state.resumes.length} résumés · ${state.roles.length} roles · ${state.candidates.length} candidates loaded`;
-      }
-
       renderAll();
       if (state.drawerId && candById(state.drawerId)) {
         openDrawer(state.drawerId);
@@ -225,6 +226,8 @@
 
   /* ── toasts ───────────────────────────────────────────── */
   const toast = (msg, kind = "ok") => {
+    const existing = Array.from($("#toasts").children).find((c) => c.textContent === msg && !c.classList.contains("out"));
+    if (existing) return;
     const el = document.createElement("div");
     el.className = `toast ${kind === "warn" ? "warn" : ""}`;
     el.innerHTML = `<i></i><span>${esc(msg)}</span>`;
@@ -235,40 +238,118 @@
     }, 3200);
   };
 
+  /* ── animated custom dropdowns ─────────────────────────── */
+  const upgradeSelects = (root = document) => {
+    $$("select.select", root).forEach((sel) => {
+      if (sel.dataset.upgraded === "1") {
+        // Sync options & label
+        const wrap = sel.closest(".cselect-wrap");
+        if (wrap) {
+          const menu = $(".cselect-menu", wrap);
+          const valEl = $(".cselect-val", wrap);
+          const selOpt = sel.options[sel.selectedIndex] || sel.options[0];
+          if (valEl) valEl.textContent = selOpt ? selOpt.textContent : "Select…";
+          if (menu) {
+            menu.innerHTML = Array.from(sel.options).map((o, idx) =>
+              `<div class="cselect-opt${idx === sel.selectedIndex ? " is-sel" : ""}" data-val="${esc(o.value)}">${esc(o.textContent)}</div>`
+            ).join("");
+          }
+        }
+        return;
+      }
+      sel.dataset.upgraded = "1";
+      const wrap = document.createElement("div");
+      wrap.className = "cselect-wrap" + (sel.classList.contains("sm") ? " is-sm" : "");
+      sel.parentNode.insertBefore(wrap, sel);
+      wrap.appendChild(sel);
+      sel.style.display = "none";
+
+      const trigger = document.createElement("div");
+      trigger.className = "cselect-trigger";
+      trigger.tabIndex = 0;
+      const selOpt = sel.options[sel.selectedIndex] || sel.options[0];
+      trigger.innerHTML = `<span class="cselect-val">${esc(selOpt ? selOpt.textContent : "Select…")}</span><svg class="cselect-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="m6 9 6 6 6-6"/></svg>`;
+
+      const menu = document.createElement("div");
+      menu.className = "cselect-menu";
+      menu.innerHTML = Array.from(sel.options).map((o, idx) =>
+        `<div class="cselect-opt${idx === sel.selectedIndex ? " is-sel" : ""}" data-val="${esc(o.value)}">${esc(o.textContent)}</div>`
+      ).join("");
+
+      wrap.appendChild(trigger);
+      wrap.appendChild(menu);
+
+      trigger.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const wasOpen = wrap.classList.contains("is-open");
+        $$(".cselect-wrap.is-open").forEach((w) => w.classList.remove("is-open"));
+        if (!wasOpen) wrap.classList.add("is-open");
+      });
+
+      menu.addEventListener("click", (e) => {
+        const optEl = e.target.closest(".cselect-opt");
+        if (!optEl) return;
+        e.stopPropagation();
+        sel.value = optEl.dataset.val;
+        $(".cselect-val", wrap).textContent = optEl.textContent;
+        $$(".cselect-opt", menu).forEach((o) => o.classList.toggle("is-sel", o === optEl));
+        wrap.classList.remove("is-open");
+        sel.dispatchEvent(new Event("change", { bubbles: true }));
+      });
+    });
+  };
+
   /* ── modal ────────────────────────────────────────────── */
   const modalLayer = () => $("#modalLayer");
   const closeModal = () => {
     const layer = modalLayer();
-    layer.classList.remove("is-on");
+    const modal = $(".modal", layer);
+    if (modal) {
+      modal.style.opacity = "0";
+      modal.style.transform = "translate3d(0, 16px, 0) scale(0.97)";
+    }
+    const backdrop = $(".modal-backdrop", layer);
+    if (backdrop) backdrop.style.opacity = "0";
     layer.setAttribute("aria-hidden", "true");
-    setTimeout(() => { layer.innerHTML = ""; }, 360);
+    setTimeout(() => {
+      layer.classList.remove("is-on");
+      layer.innerHTML = "";
+    }, 380);
     state.modal = null;
   };
   const openModal = (html, onMount) => {
     const layer = modalLayer();
     layer.innerHTML = `<div class="modal-backdrop" data-act="modal-close"></div><div class="modal">${html}</div>`;
-    layer.classList.add("is-on");
-    layer.setAttribute("aria-hidden", "false");
+    upgradeSelects(layer);
     if (onMount) onMount(layer);
+    void layer.offsetWidth;
+    requestAnimationFrame(() => {
+      layer.classList.add("is-on");
+      layer.setAttribute("aria-hidden", "false");
+    });
   };
 
   /* ── cover ⇄ workspace ────────────────────────────────── */
   const cover = () => $("#cover");
   const enterWorkspace = (view) => {
+    document.body.classList.add("in-workspace");
     $("#workspace").classList.add("is-live");
     $("#workspace").setAttribute("aria-hidden", "false");
     cover().classList.add("is-out");
-    document.body.style.overflow = "";
+    document.body.style.overflow = "hidden";
     setTimeout(() => { cover().style.display = "none"; }, 950);
     if (view) showView(view);
     setTimeout(() => revealDrawerRail(), 400);
+    renderReplyPopup(null);
   };
   const showCover = () => {
+    document.body.classList.remove("in-workspace");
     const c = cover();
     c.style.display = "flex";
     requestAnimationFrame(() => c.classList.remove("is-out"));
     $("#workspace").classList.remove("is-live");
     $("#workspace").setAttribute("aria-hidden", "true");
+    if (typeof clearRpAutoTimer === "function") clearRpAutoTimer();
   };
 
   /* ── router ───────────────────────────────────────────── */
@@ -338,6 +419,7 @@
       dept.innerHTML = '<option value="">All departments</option>' + depts.map((d) => `<option>${esc(d)}</option>`).join("");
       dept.value = keep;
     }
+    upgradeSelects();
   };
 
   const renderRoles = () => {
@@ -362,7 +444,7 @@
               <span class="rc-dept">${esc(r.dept)}</span>
               <h3 class="rc-title">${esc(r.title)}</h3>
             </div>
-            <span class="rc-dot"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M7 17 17 7M9 7h8v8"/></svg></span>
+            <span class="rc-dot" data-edit-role="${r.id}" title="Edit requirements or delete role"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M7 17 17 7M9 7h8v8"/></svg></span>
           </div>
           <div class="rc-skills">${r.skills.map((s) => `<span class="rc-skill">${esc(s)}</span>`).join("")}</div>
           <div class="rc-foot">
@@ -399,13 +481,14 @@
     });
     const body = $("#resumeBody");
     body.innerHTML = list.map((r, i) => `
-      <tr style="animation:viewIn .45s var(--ease) both;animation-delay:${i * 28}ms">
-        <td><div class="cell-person"><span class="avatar" style="background:${AV_BG[i % AV_BG.length]}">${initials(r.name)}</span><div class="cp-name"><b>${esc(r.name)}</b><small>${esc(r.candidateId ? `C${r.candidateId}` : `R${r.id}`)}</small></div></div></td>
+      <tr class="resume-row${r.candidateId ? ' is-clickable' : ''}"${r.candidateId ? ` data-open="${r.candidateId}"` : ''}>
+        <td><div class="cell-person"><span class="avatar" style="background:${AV_BG[i % AV_BG.length]}">${initials(r.name)}</span><div class="cp-name"><b>${esc(r.name)}</b></div></div></td>
         <td class="muted-cell">${esc(r.email)}</td>
         <td>${esc(r.roleTitle)}</td>
-        <td><span class="mono">${esc(r.source)}</span></td>
         <td class="muted-cell">${fmtDate(r.added)}</td>
-        <td><div class="row-actions">${r.candidateId ? `<button class="btn btn-ghost btn-xs" data-open="${r.candidateId}">Open</button>` : `<span class="muted-cell" style="font-size:.72rem">General pool</span>`}</div></td>
+        <td><div class="row-actions">
+          <button class="btn btn-ghost btn-xs" data-view-cv-resume="${r.rawId}" data-role-id="${r.candidateId ? esc((candById(r.candidateId) || {}).roleId || '') : ''}">View CV</button>
+        </div></td>
       </tr>`).join("");
     $("#resumeEmpty").hidden = list.length > 0;
     $("#resumesCount").textContent = `${sourceList.length} résumés`;
@@ -441,14 +524,17 @@
       const role = roleTitle(c.roleId);
       const sel = state.selected.has(c.id);
       return `
-      <tr data-open="${c.id}" style="animation:viewIn .4s var(--ease) both;animation-delay:${Math.min(i * 24, 240)}ms">
+      <tr data-open="${c.id}">
         <td class="col-check"><input type="checkbox" class="cbx" data-select="${c.id}" ${sel ? "checked" : ""}></td>
         <td><div class="cell-person"><span class="avatar" style="background:${AV_BG[i % AV_BG.length]}">${initials(c.name)}</span><div class="cp-name"><b>${esc(c.name)}</b><small>${esc(c.email)}</small></div></div></td>
         <td class="muted-cell">${esc(role)}</td>
         <td><div class="score-wrap"><div class="score-bar"><i style="--w:${c.score}%"></i></div><b>${c.score}%</b></div></td>
         <td><span class="status-badge ${STATUS_CLASS[c.status] || "st-new"}">${c.status}</span></td>
         <td class="muted-cell" style="font-size:.75rem">${esc(c.email)}</td>
-        <td><div class="row-actions"><button class="btn btn-ghost btn-xs" data-open="${c.id}">Review</button></div></td>
+        <td><div class="row-actions">
+          ${c.resumeId ? `<button class="btn btn-ghost btn-xs" data-view-cv-cand="${c.id}">View CV</button>` : ""}
+          <button class="btn btn-ghost btn-xs" data-open="${c.id}">Review</button>
+        </div></td>
       </tr>`;
     }).join("");
     $("#candEmpty").hidden = list.length > 0;
@@ -498,7 +584,6 @@
     $("#drEmail").textContent = c.email;
     const phoneEl = $("#drPhone");
     if (phoneEl) phoneEl.textContent = c.phone || "No phone";
-    $("#drId").textContent = `C${c.id}`;
     $("#drNotes").value = c.notes || "";
     $("#drOutcome").value = c.status === "Rejected" ? "Failed" : c.status === "New" ? "Pending" : "Completed";
     $("#drRoundName").textContent = ROUNDS[c.round] || ROUNDS[0];
@@ -506,6 +591,7 @@
     $("#drRingFill").style.strokeDashoffset = `${113 - (113 * c.score) / 100}`;
     $("#drRingTxt").textContent = c.score;
     $("#drExplain").textContent = c.explanation || `${c.score}% semantic overlap with ${role.title}.`;
+    renderDrawerSkills(c, role);
     $("#drSummary").textContent = c.ai || "No summary yet — generate one for this candidate.";
     $("#drQuestions").innerHTML = (c.questions || []).map((q) => `<li>${esc(q)}</li>`).join("") || '<li style="color:var(--muted-2)">Generate a set of tailored questions.</li>';
     $("#drEmailSubject").value = "";
@@ -514,10 +600,13 @@
     renderDrawerStages(c);
     renderDrawerMeetings(c);
     switchDrawerTab("eval");
+    upgradeSelects($("#drawer"));
 
     const layer = $("#drawerLayer");
-    layer.classList.add("is-on");
-    layer.setAttribute("aria-hidden", "false");
+    requestAnimationFrame(() => {
+      layer.classList.add("is-on");
+      layer.setAttribute("aria-hidden", "false");
+    });
   };
 
   const closeDrawer = () => {
@@ -544,6 +633,46 @@
         draftEmail(true);
       }
     }
+  };
+
+  const skillMatchesJd = (skill, role) => {
+    if (!skill || !role) return false;
+    const sk = skill.toLowerCase().trim();
+    const fallbackByTitle = {
+      sde: "python sql fastapi rest apis docker git linux postgresql",
+      ml: "python pytorch tensorflow scikit-learn mlops nlp llms rag",
+      ai: "python pytorch llms rag langchain nlp machine learning deep learning",
+      frontend: "react typescript javascript html css next.js",
+      devops: "docker kubernetes aws terraform ci/cd linux",
+      data: "python sql pandas numpy scikit-learn experimentation",
+      "full stack": "node.js react postgresql typescript python rest apis git",
+    };
+    const titleLow = (role.title || "").toLowerCase();
+    const extra = Object.entries(fallbackByTitle)
+      .filter(([k]) => titleLow.includes(k))
+      .map(([, v]) => v)
+      .join(" ");
+    const jdHay = `${titleLow} ${(role.skills || []).join(" ")} ${role.desc || ""} ${extra}`.toLowerCase();
+    if (!sk || !jdHay) return false;
+    if (jdHay.includes(sk)) return true;
+    const tokens = sk.split(/[\s/+-]+/).filter((t) => t.length > 2);
+    return tokens.some((t) => jdHay.includes(t));
+  };
+
+  const renderDrawerSkills = (c, role) => {
+    const wrap = $("#drSkills");
+    const cntEl = $("#drSkillMatchCount");
+    if (!wrap) return;
+    const skills = c.skills || [];
+    let matched = 0;
+    wrap.innerHTML = skills.length
+      ? skills.map((s) => {
+          const hit = skillMatchesJd(s, role);
+          if (hit) matched += 1;
+          return `<span class="rc-skill${hit ? " is-match" : ""}">${esc(s)}</span>`;
+        }).join("")
+      : '<span class="muted-text" style="font-size:.76rem">No skills extracted yet.</span>';
+    if (cntEl) cntEl.textContent = `${matched} matched with JD`;
   };
 
   const renderDrawerStages = (c) => {
@@ -606,6 +735,8 @@
     $("#calPanelDate").textContent = dt.toLocaleDateString("en-US", { month: "long", day: "numeric" });
     const daySlots = state.slots.filter((s) => s.date === sel).sort((a, b) => a.time.localeCompare(b.time));
     $("#calPanelCount").textContent = daySlots.length;
+    const shiftBtn = $("#btnShiftDay");
+    if (shiftBtn) shiftBtn.hidden = daySlots.length === 0;
     $("#calPanelList").innerHTML = daySlots.length
       ? daySlots.map((s) => {
           const c = candById(s.candidateId);
@@ -705,6 +836,111 @@
       });
   };
 
+  const openEditRoleModal = (role) => {
+    if (!role) return;
+    let skillsList = [...(role.skills || [])];
+    openModal(`
+      <div class="modal-head">
+        <div><h2>Edit job description</h2><p>Update requirements or required skills for ${esc(role.title)}.</p></div>
+        <button class="icon-btn" data-act="modal-close"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+      </div>
+      <form class="modal-body" id="editRoleForm">
+        <div class="field-row">
+          <label class="field"><span>Job title</span><input class="input" name="title" required value="${esc(role.title)}" /></label>
+          <label class="field"><span>Department</span><input class="input" name="dept" value="${esc(role.dept)}" /></label>
+        </div>
+        <div class="field">
+          <span>Required skills</span>
+          <div class="skills-editor" id="editSkillsWrap">
+            <input class="skills-add-input" id="editSkillsInput" type="text" placeholder="Type skill & press Enter…" />
+          </div>
+          <input type="hidden" name="skills" id="editSkillsHidden" value="${esc(skillsList.join(", "))}" />
+        </div>
+        <label class="field"><span>Requirements &amp; description</span><textarea class="input" name="desc" rows="5" placeholder="Role requirements and responsibilities…">${esc(role.desc || "")}</textarea></label>
+        <div class="modal-foot">
+          ${state.debugMode ? `<button type="button" class="btn btn-ghost" style="color:var(--red);margin-right:auto" data-del-role="${esc(role.id)}">Delete role</button>` : ""}
+          <button type="button" class="btn btn-ghost" data-act="modal-close">Cancel</button>
+          <button type="submit" class="btn btn-dark">Save changes</button>
+        </div>
+      </form>`,
+      (layer) => {
+        const wrap = $("#editSkillsWrap", layer);
+        const inp = $("#editSkillsInput", layer);
+        const hid = $("#editSkillsHidden", layer);
+
+        const renderChips = () => {
+          $$(".skill-chip", wrap).forEach((el) => el.remove());
+          skillsList.forEach((sk, idx) => {
+            const chip = document.createElement("span");
+            chip.className = "skill-chip";
+            chip.innerHTML = `${esc(sk)}<button type="button" class="skill-chip-x" data-rm-skill="${idx}" title="Remove">×</button>`;
+            wrap.insertBefore(chip, inp);
+          });
+          hid.value = skillsList.join(", ");
+        };
+        renderChips();
+
+        wrap.addEventListener("click", (e) => {
+          const rm = e.target.closest("[data-rm-skill]");
+          if (rm) {
+            e.preventDefault();
+            skillsList.splice(Number(rm.dataset.rmSkill), 1);
+            renderChips();
+            return;
+          }
+          inp.focus();
+        });
+
+        const commitInput = () => {
+          const raw = inp.value.trim();
+          if (!raw) return;
+          raw.split(",").map((s) => s.trim()).filter(Boolean).forEach((s) => {
+            if (!skillsList.some((x) => x.toLowerCase() === s.toLowerCase())) skillsList.push(s);
+          });
+          inp.value = "";
+          renderChips();
+        };
+
+        inp.addEventListener("keydown", (e) => {
+          if (e.key === "Enter" || e.key === ",") {
+            e.preventDefault();
+            commitInput();
+          } else if (e.key === "Backspace" && !inp.value && skillsList.length) {
+            skillsList.pop();
+            renderChips();
+          }
+        });
+        inp.addEventListener("blur", commitInput);
+
+        $("#editRoleForm", layer).addEventListener("submit", async (e) => {
+          e.preventDefault();
+          commitInput();
+          const data = new FormData(e.target);
+          const title = (data.get("title") || role.title).toString().trim();
+          const dept = (data.get("dept") || "General").toString().trim() || "General";
+          const desc = (data.get("desc") || "").toString().trim();
+          const skillsStr = hid.value.trim();
+          try {
+            await apiFetch(`/jds/${role.id}`, {
+              method: "PUT",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                title,
+                department: dept,
+                description: desc,
+                required_skills: skillsStr,
+              }),
+            });
+            closeModal();
+            await loadFromBackend();
+            toast(`“${title}” updated`);
+          } catch (err) {
+            toast(`Update failed: ${err.message}`, "warn");
+          }
+        });
+      });
+  };
+
   const openBatchModal = () => {
     if (!state.selected.size) return toast("Select candidates first", "warn");
     const chosen = state.candidates.filter((c) => state.selected.has(c.id));
@@ -751,8 +987,8 @@
     }
   };
 
-  const openBookSlotModal = () => {
-    const candOpts = state.candidates.map((c) => `<option value="${c.id}">${esc(c.name)} · ${esc(roleTitle(c.roleId))}</option>`).join("");
+  const openBookSlotModal = (defaultCandId = null) => {
+    const candOpts = state.candidates.map((c) => `<option value="${c.id}" ${String(c.id) === String(defaultCandId) ? "selected" : ""}>${esc(c.name)} · ${esc(roleTitle(c.roleId))}</option>`).join("");
     openModal(`
       <div class="modal-head">
         <div><h2>Book an interview slot</h2><p>The slot appears on the calendar immediately.</p></div>
@@ -835,15 +1071,52 @@
 
   /* ══════════ AGENT (Live Backend NLP Chatbox) ══════════ */
   const formatAgentHtml = (text = "") => {
-    let safe = esc(text);
-    safe = safe.replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>");
-    safe = safe.replace(/\*([^*]+)\*/g, "<em>$1</em>");
-    safe = safe.replace(/\n/g, "<br>");
-    return safe;
+    const lines = String(text).split(/\r?\n/);
+    const html = [];
+    let inList = false;
+    const closeList = () => { if (inList) { html.push("</ul>"); inList = false; } };
+    const openList = () => { if (!inList) { html.push("<ul>"); inList = true; } };
+    const inlineFmt = (s) => esc(s)
+      .replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>")
+      .replace(/\*([^*]+)\*/g, "<em>$1</em>");
+
+    for (const rawLine of lines) {
+      const line = rawLine.trim();
+      if (!line) {
+        closeList();
+        continue;
+      }
+      if (/^---+$/.test(line)) {
+        closeList();
+        html.push('<hr class="agent-rule" />');
+        continue;
+      }
+      if (/^(?:[•*-]\s+)/.test(line)) {
+        openList();
+        const cleaned = line.replace(/^[•*-]\s+/, "");
+        html.push(`<li><span>${inlineFmt(cleaned)}</span></li>`);
+        continue;
+      }
+      if (/^(?:Extracted Skills|Summary|Key Competencies):/i.test(line.replace(/\*/g, ""))) {
+        openList();
+        html.push(`<li><span>${inlineFmt(line)}</span></li>`);
+        continue;
+      }
+      closeList();
+      html.push(`<p style="margin:4px 0">${inlineFmt(line)}</p>`);
+    }
+    closeList();
+    return html.join("");
   };
 
   const agentMsg = (role, text, extra = {}) => {
-    state.agent.push({ role, text, actions: extra.actions || [], list: extra.list || [] });
+    state.agent.push({
+      role,
+      text,
+      actions: extra.actions || [],
+      list: extra.list || [],
+      options: extra.options || [],
+    });
     renderAgent();
   };
 
@@ -854,8 +1127,8 @@
         <div class="msg msg-agent">
           <span class="msg-av">AI</span>
           <div class="msg-bubble">
-            Connected to the live AI recruitment backend. I can create requisitions, shortlist &amp; rank candidates, and book rounds.<br>
-            <ul><li>“Hire a Python ML Engineer”</li><li>“Shortlist candidates for SDE Intern”</li><li>“List open roles”</li><li>“Schedule the top candidate for Thursday 10:00”</li></ul>
+            Connected to the live AI recruitment backend. I search strictly inside each role's pool and suggest existing roles if one doesn't exist.<br>
+            <ul><li>“Shortlist candidates for Python ML Engineer”</li><li>“Shortlist candidates for SDE Intern”</li><li>“List open roles”</li><li>“List candidates with status Interview”</li></ul>
           </div>
         </div>`;
     } else {
@@ -865,7 +1138,10 @@
           ? `<div class="agent-actions">${m.actions.map((a) => `<span><i></i>${esc(a)}</span>`).join("")}</div>`
           : "";
         const list = m.list.length ? `<ul>${m.list.map((l) => `<li>${esc(l)}</li>`).join("")}</ul>` : "";
-        return `<div class="msg msg-agent"><span class="msg-av">AI</span><div class="msg-bubble">${formatAgentHtml(m.text)}${list}${actions}</div></div>`;
+        const options = (m.options && m.options.length)
+          ? `<div class="agent-options">${m.options.map((o) => `<button class="agent-opt-btn" data-cmd="${esc(o.command)}">${esc(o.label)}</button>`).join("")}</div>`
+          : "";
+        return `<div class="msg msg-agent"><span class="msg-av">AI</span><div class="msg-bubble">${formatAgentHtml(m.text)}${list}${options}${actions}</div></div>`;
       }).join("");
     }
     countTo($("#agentCount"), state.agent.filter((m) => m.role === "agent").length);
@@ -899,7 +1175,10 @@
         const ok = a.result && a.result.success !== false;
         return `${a.tool}${ok ? "" : " (failed)"}`;
       });
-      agentMsg("agent", data.summary || "Task completed.", { actions: actionLabels });
+      agentMsg("agent", data.summary || "Task completed.", {
+        actions: actionLabels,
+        options: data.options || [],
+      });
       await loadFromBackend();
       toast("Agent execution complete");
     } catch (err) {
@@ -1049,41 +1328,91 @@
     }
   };
 
-  const openCvModal = async (resumeId) => {
+  const formatProjectsHtml = (raw) => {
+    if (!raw || !raw.trim()) return '<p class="muted-text" style="font-size:.8rem">No project details parsed.</p>';
+    // Join wrapped PDF continuation lines (lines not starting with bullet or title)
+    const rawLines = raw.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    const merged = [];
+    for (const ln of rawLines) {
+      const isBullet = /^[•\-*]/.test(ln);
+      const isTitle = /—| - |GitHub$/i.test(ln) || (/^[A-Z]/.test(ln) && ln.length < 65 && !ln.endsWith("."));
+      if (!isBullet && !isTitle && merged.length && /^[•\-*]/.test(merged[merged.length - 1])) {
+        merged[merged.length - 1] += " " + ln;
+      } else {
+        merged.push(ln);
+      }
+    }
+    const cards = [];
+    let cur = null;
+    for (const ln of merged) {
+      const isHeader = !/^[•\-*]/.test(ln) && (/—| - /.test(ln) || (/GitHub$/i.test(ln) && ln.length < 90));
+      const isTech = !/^[•\-*]/.test(ln) && cur && !cur.tech.length && (ln.includes(",") && ln.length < 110);
+      if (isHeader) {
+        cur = { title: ln.replace(/\s*GitHub\s*$/i, "").trim(), tech: [], bullets: [] };
+        cards.push(cur);
+      } else if (isTech) {
+        cur.tech = ln.split(",").map((t) => t.trim()).filter(Boolean);
+      } else {
+        if (!cur) { cur = { title: "Project Highlights", tech: [], bullets: [] }; cards.push(cur); }
+        cur.bullets.push(ln.replace(/^[•\-*]\s*/, ""));
+      }
+    }
+    return `<div class="cv-proj-list">${cards.map((c) => `
+      <div class="cv-proj-card">
+        <div class="cv-proj-head">${esc(c.title)}</div>
+        ${c.tech.length ? `<div class="cv-proj-tech">${c.tech.map((t) => `<span>${esc(t)}</span>`).join("")}</div>` : ""}
+        ${c.bullets.length ? `<ul class="cv-bullets">${c.bullets.map((b) => `<li><span>${esc(b)}</span></li>`).join("")}</ul>` : ""}
+      </div>`).join("")}</div>`;
+  };
+
+  const formatLinesBlock = (txt, emptyMsg) => {
+    if (!txt || !txt.trim()) return `<p class="muted-text" style="font-size:.8rem">${emptyMsg}</p>`;
+    const items = txt.split(/\r?\n/).map((l) => l.replace(/^[•\-*]\s*/, "").trim()).filter(Boolean);
+    return `<ul class="cv-bullets">${items.map((i) => `<li><span>${esc(i)}</span></li>`).join("")}</ul>`;
+  };
+
+  const openCvModal = async (resumeId, roleId = null) => {
     if (!resumeId) return toast("No resume file linked", "warn");
     try {
       const r = await apiFetch(`/resumes/${resumeId}`);
-      const skills = (r.skills || "").split(/[,\n]/).map((s) => s.trim()).filter(Boolean);
-      const formatBlock = (txt, emptyMsg) =>
-        txt ? `<div style="white-space:pre-line;font-size:.82rem;line-height:1.55;color:var(--ink)">${esc(txt)}</div>`
-            : `<p class="muted-text" style="font-size:.8rem">${emptyMsg}</p>`;
+      const role = roleId ? roleById(roleId) : (state.drawerId ? roleById((candById(state.drawerId) || {}).roleId) : null);
+      const skills = (r.skills || "").split(/[,\n]/).map((s) => s.replace(/^[•\-*]\s*/, "").trim()).filter(Boolean);
       openModal(`
         <div class="modal-head">
           <div>
             <h2>${esc(r.candidate_name || "Candidate CV")}</h2>
-            <p>${esc(r.email || "No email")} · ${esc(r.phone || "No phone")}</p>
+            <p>${esc(r.email || "No email")} · ${esc(r.phone || "No phone")}${role ? ` · ${esc(role.title)}` : ""}</p>
           </div>
           <div class="row-gap">
             <a class="btn btn-ghost btn-xs" href="${API_BASE}/resumes/${resumeId}/file" target="_blank" rel="noopener noreferrer">Open File</a>
             <button class="icon-btn" data-act="modal-close"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
           </div>
         </div>
-        <div class="modal-body" style="max-height:70vh;overflow-y:auto">
-          <div>
-            <div style="font-size:.72rem;font-weight:600;text-transform:uppercase;color:var(--muted);margin-bottom:6px">Skills</div>
-            <div class="rc-skills">${skills.length ? skills.map((s) => `<span class="rc-skill">${esc(s)}</span>`).join("") : '<span class="muted-text">No skills extracted</span>'}</div>
+        <div class="modal-body cv-grid" style="max-height:74vh;overflow-y:auto">
+          <div class="cv-block">
+            <div class="cv-block-title">Extracted Skills${role ? " · Highlighted = matches JD" : ""}</div>
+            <div class="rc-skills">${skills.length ? skills.map((s) => {
+              const hit = skillMatchesJd(s, role);
+              return `<span class="rc-skill${hit ? " is-match" : ""}">${esc(s)}</span>`;
+            }).join("") : '<span class="muted-text">No skills extracted</span>'}</div>
           </div>
-          <div class="panel inset" style="padding:12px">
-            <div style="font-size:.72rem;font-weight:600;text-transform:uppercase;color:var(--muted);margin-bottom:6px">Experience</div>
-            ${formatBlock(r.experience, "No experience details parsed.")}
+          <div class="cv-block">
+            <div class="cv-block-title">Experience</div>
+            ${formatLinesBlock(r.experience, "No experience details parsed.")}
           </div>
-          <div class="panel inset" style="padding:12px">
-            <div style="font-size:.72rem;font-weight:600;text-transform:uppercase;color:var(--muted);margin-bottom:6px">Projects</div>
-            ${formatBlock(r.projects, "No project details parsed.")}
+          <div class="cv-block">
+            <div class="cv-block-title">Projects</div>
+            ${formatProjectsHtml(r.projects)}
           </div>
-          <div class="panel inset" style="padding:12px">
-            <div style="font-size:.72rem;font-weight:600;text-transform:uppercase;color:var(--muted);margin-bottom:6px">Education</div>
-            ${formatBlock(r.education, "No education details parsed.")}
+          <div class="cv-block">
+            <div class="cv-block-title">Education</div>
+            ${formatLinesBlock(r.education, "No education details parsed.")}
+          </div>
+          <div class="cv-block">
+            <details class="cv-raw-details">
+              <summary>▸ Full Extracted Resume Text (click to expand)</summary>
+              <pre>${esc(r.raw_text || "No raw text available.")}</pre>
+            </details>
           </div>
         </div>`);
     } catch (err) {
@@ -1136,7 +1465,211 @@
     }
   };
 
-  /* ══════════ UPLOAD ══════════ */
+  /* ══════════ SHIFT DAY MEETINGS MODAL ══════════ */
+  const openShiftDayModal = () => {
+    const fromDate = state.cal.selected;
+    const daySlots = state.slots.filter((s) => s.date === fromDate);
+    if (!daySlots.length) return toast("No meetings booked on this date", "warn");
+    const nextDay = isoDate(addDays(1));
+    openModal(`
+      <div class="modal-head">
+        <div><h2>Shift all booked meets</h2><p>Move all ${daySlots.length} meeting${daySlots.length > 1 ? "s" : ""} on ${fmtDate(fromDate)} to a new date and notify candidates.</p></div>
+        <button class="icon-btn" data-act="modal-close"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+      </div>
+      <form class="modal-body" id="shiftDayForm">
+        <div class="modal-list">
+          ${daySlots.map((s) => {
+            const c = candById(s.candidateId);
+            return `<div class="modal-row"><b>${esc(c ? c.name : "Candidate")}</b><small>${esc(s.title)} · ${esc(s.time)}</small></div>`;
+          }).join("")}
+        </div>
+        <label class="field"><span>New date</span><input class="input" name="to_date" type="date" value="${nextDay}" required /></label>
+        <label style="display:flex;align-items:center;gap:8px;font-size:.8rem;color:var(--ink-2);cursor:pointer">
+          <input type="checkbox" name="send_email" checked class="cbx" />
+          Automatically email all affected candidates about the rescheduled date
+        </label>
+        <div class="modal-foot">
+          <button type="button" class="btn btn-ghost" data-act="modal-close">Cancel</button>
+          <button type="submit" class="btn btn-dark">Shift &amp; notify candidates</button>
+        </div>
+      </form>`,
+      (layer) => {
+        $("#shiftDayForm", layer).addEventListener("submit", async (e) => {
+          e.preventDefault();
+          const btn = $('button[type="submit"]', e.target);
+          if (btn && btn.disabled) return;
+          if (btn) { btn.disabled = true; btn.textContent = "Queuing…"; }
+          const fd = new FormData(e.target);
+          const toDate = fd.get("to_date").toString();
+          const sendEmailFlag = fd.get("send_email") === "on";
+          try {
+            const res = await apiFetch("/meetings/reschedule-day", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ from_date: fromDate, to_date: toDate, send_email: sendEmailFlag }),
+            });
+            state.cal.selected = toDate;
+            closeModal();
+            await loadFromBackend();
+            toast(`Shifted ${res.moved_count} meet(s) · ${res.emails_sent} email(s) queued`);
+          } catch (err) {
+            if (btn) { btn.disabled = false; btn.textContent = "Shift & notify candidates"; }
+            toast(`Reschedule failed: ${err.message}`, "warn");
+          }
+        });
+      });
+  };
+
+  /* ══════════ CANDIDATE REPLY POPUP & 5-DAY CONVERSATION HISTORY ══════════ */
+  let popupHiddenIds = new Set();
+  let rpAutoTimer = null;
+  let rpActiveId = null;
+  let rpHovering = false;
+
+  const clearRpAutoTimer = () => {
+    if (rpAutoTimer) {
+      clearTimeout(rpAutoTimer);
+      rpAutoTimer = null;
+    }
+  };
+
+  const scheduleRpAutoVanish = (itemId) => {
+    clearRpAutoTimer();
+    const pop = $("#replyPopup");
+    if (!pop || !itemId) return;
+    if (!$("#workspace")?.classList.contains("is-live")) return;
+    if (rpHovering) return;
+    const inp = $("#rpQuickInput");
+    if (inp && (document.activeElement === inp || inp.value.trim())) return;
+
+    rpAutoTimer = setTimeout(() => {
+      rpAutoTimer = null;
+      if (rpHovering) return;
+      const curInp = $("#rpQuickInput");
+      if (curInp && (document.activeElement === curInp || curInp.value.trim())) return;
+      popupHiddenIds.add(String(itemId));
+      state.replies.filter((r) => !r.is_read).forEach((r) => popupHiddenIds.add(String(r.id)));
+      rpActiveId = null;
+      pop.classList.remove("is-on");
+      pop.setAttribute("aria-hidden", "true");
+      setTimeout(() => { if (!pop.classList.contains("is-on")) pop.innerHTML = ""; }, 340);
+    }, 4000);
+  };
+
+  const renderReplyHistoryMenu = () => {
+    const menu = $("#replyHistoryMenu");
+    if (!menu) return;
+    if (!state.replies.length) {
+      menu.innerHTML = `<div class="rh-head"><span>Notifications (5-day history)</span></div><p class="muted-text" style="font-size:.75rem;padding:8px 4px">No candidate replies in the last 5 days.</p>`;
+      return;
+    }
+    menu.innerHTML = `
+      <div class="rh-head"><span>Recent conversations</span><small>kept for 5 days</small></div>
+      ${state.replies.map((r) => `
+        <div class="rh-item${r.is_read ? "" : " is-unread"}" data-rh-open="${r.id}">
+          <div class="rh-item-top"><b>${esc(r.candidate_name)}</b><small>${esc(r.role_title)}</small></div>
+          <div class="rh-item-msg">${esc(r.body)}</div>
+          ${r.recruiter_reply ? `<div class="rh-item-reply">You: ${esc(r.recruiter_reply)}</div>` : ""}
+        </div>`).join("")}`;
+  };
+
+  const renderReplyPopup = (focusId = null) => {
+    clearRpAutoTimer();
+    const unread = state.replies.filter((r) => !r.is_read);
+    const badge = $("#tbReplyCount");
+    if (badge) {
+      badge.textContent = unread.length;
+      badge.classList.toggle("has-unread", unread.length > 0);
+    }
+    renderReplyHistoryMenu();
+
+    const pop = $("#replyPopup");
+    if (!pop) return;
+    const item = focusId
+      ? state.replies.find((r) => String(r.id) === String(focusId))
+      : unread.find((r) => !popupHiddenIds.has(String(r.id)));
+
+    if (!item) {
+      rpActiveId = null;
+      pop.classList.remove("is-on");
+      pop.setAttribute("aria-hidden", "true");
+      setTimeout(() => { if (!pop.classList.contains("is-on")) pop.innerHTML = ""; }, 340);
+      return;
+    }
+
+    const alreadyShowingSame = pop.classList.contains("is-on") && String(rpActiveId) === String(item.id);
+    rpActiveId = String(item.id);
+    if (!alreadyShowingSame || focusId) {
+      pop.innerHTML = `
+        <div class="rp-card">
+          <div class="rp-head">
+            <div>
+              <div class="rp-tag"><i></i>${item.is_read ? "Conversation" : "New reply"}</div>
+              <div class="rp-title">${esc(item.candidate_name)} · ${esc(item.role_title)}</div>
+            </div>
+            <button class="icon-btn" data-rp-hide="${item.id}" title="Minimize (stays unread in history)"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+          </div>
+          <div class="rp-body">${esc(item.body)}</div>
+          ${item.recruiter_reply ? `<div class="rh-item-reply">You: ${esc(item.recruiter_reply)}</div>` : ""}
+          <div class="rp-reply-box">
+            <input class="input" id="rpQuickInput" type="text" placeholder="Quick reply…" />
+            <button class="btn btn-dark btn-xs" data-rp-send="${item.id}">Reply</button>
+          </div>
+          <div class="rp-actions">
+            <div class="row-gap">
+              ${item.candidate_id ? `<button class="btn btn-ghost btn-xs" data-open="${item.candidate_id}">Profile</button>` : ""}
+              ${item.candidate_id ? `<button class="btn btn-ghost btn-xs" data-rp-book="${item.candidate_id}">Book</button>` : ""}
+            </div>
+            ${!item.is_read ? `<button class="btn btn-ghost btn-xs" data-rp-dismiss="${item.id}">Mark read</button>` : ""}
+          </div>
+        </div>`;
+    }
+    requestAnimationFrame(() => {
+      pop.classList.add("is-on");
+      pop.setAttribute("aria-hidden", "false");
+    });
+    scheduleRpAutoVanish(item.id);
+  };
+
+  const fetchReplies = async (sync = false, focusId = null) => {
+    try {
+      const data = await apiFetch(`/email/replies${sync ? "?sync=1" : ""}`);
+      state.replies = data.replies || [];
+      renderReplyPopup(focusId);
+    } catch (err) {
+      // silent background polling
+    }
+  };
+
+  /* ══════════ UPLOAD (Single, Multiple & Folder Batch) ══════════ */
+  const collectDroppedFiles = async (dataTransfer) => {
+    const items = Array.from(dataTransfer?.items || []);
+    const collected = [];
+    const readEntry = (entry) => new Promise((resolve) => {
+      if (entry.isFile) {
+        entry.file((f) => { collected.push(f); resolve(); }, () => resolve());
+      } else if (entry.isDirectory) {
+        const reader = entry.createReader();
+        const readAll = () => {
+          reader.readEntries(async (entries) => {
+            if (!entries.length) return resolve();
+            await Promise.all(entries.map(readEntry));
+            readAll();
+          }, () => resolve());
+        };
+        readAll();
+      } else {
+        resolve();
+      }
+    });
+    const entries = items.map((it) => it.webkitGetAsEntry && it.webkitGetAsEntry()).filter(Boolean);
+    if (entries.length) {
+      await Promise.all(entries.map(readEntry));
+      return collected;
+    }
+    return Array.from(dataTransfer?.files || []);
+  };
+
   const handleFiles = async (files) => {
     const list = Array.from(files || []).filter((f) => /\.(pdf|docx)$/i.test(f.name));
     if (!list.length) return toast("Only PDF or DOCX files are parsed", "warn");
@@ -1146,34 +1679,36 @@
     const pct = $("#uploadPct");
     const label = $("#uploadLabel");
     progress.classList.add("is-on");
-    const file = list[0];
-    label.textContent = `Uploading & parsing ${file.name}…`;
-    fill.style.width = "35%";
-    pct.textContent = "35%";
 
-    const formData = new FormData();
-    formData.append("file", file);
-    if (roleId) formData.append("jd_id", roleId);
+    let uploaded = 0;
+    let skipped = 0;
+    for (let i = 0; i < list.length; i++) {
+      const file = list[i];
+      const basePct = Math.round(((i + 0.35) / list.length) * 100);
+      label.textContent = `Uploading (${i + 1}/${list.length}): ${file.name}…`;
+      fill.style.width = `${basePct}%`;
+      pct.textContent = `${basePct}%`;
 
-    try {
-      const res = await fetch(`${API_BASE}/resumes/upload`, {
-        method: "POST",
-        body: formData,
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.detail || `Upload failed (${res.status})`);
-      fill.style.width = "100%";
-      pct.textContent = "100%";
-      label.textContent = `${file.name} parsed and saved`;
-      state.filters.resumeSearch = "";
-      $("#resumeSearch").value = "";
-      await loadFromBackend();
-      toast(`${data.candidate_name || file.name} uploaded & evaluated`);
-      setTimeout(() => progress.classList.remove("is-on"), 1400);
-    } catch (err) {
-      progress.classList.remove("is-on");
-      toast(`Upload error: ${err.message}`, "warn");
+      const formData = new FormData();
+      formData.append("file", file);
+      if (roleId) formData.append("jd_id", roleId);
+      try {
+        const res = await fetch(`${API_BASE}/resumes/upload`, { method: "POST", body: formData });
+        if (res.ok) uploaded += 1;
+        else skipped += 1;
+      } catch {
+        skipped += 1;
+      }
     }
+
+    fill.style.width = "100%";
+    pct.textContent = "100%";
+    label.textContent = `Processed ${list.length} file(s): ${uploaded} uploaded${skipped ? `, ${skipped} skipped/existing` : ""}`;
+    state.filters.resumeSearch = "";
+    $("#resumeSearch").value = "";
+    await loadFromBackend();
+    toast(`${uploaded} résumé(s) uploaded & ranked` + (skipped ? ` (${skipped} already existed)` : ""));
+    setTimeout(() => progress.classList.remove("is-on"), 1800);
   };
 
   /* ══════════ RENDER ALL ══════════ */
@@ -1191,6 +1726,95 @@
   /* ══════════ EVENTS ══════════ */
   document.addEventListener("click", (e) => {
     const t = e.target;
+    if (!t.closest(".cselect-wrap")) {
+      $$(".cselect-wrap.is-open").forEach((w) => w.classList.remove("is-open"));
+    }
+    if (!t.closest("#browseWrap")) $("#browseWrap")?.classList.remove("is-open");
+    if (!t.closest("#replyBellWrap")) $("#replyBellWrap")?.classList.remove("is-open");
+
+    const editRoleBtn = t.closest("[data-edit-role]");
+    if (editRoleBtn) {
+      e.stopPropagation();
+      const role = roleById(editRoleBtn.dataset.editRole);
+      if (role) openEditRoleModal(role);
+      return;
+    }
+
+    const viewCvResBtn = t.closest("[data-view-cv-resume]");
+    if (viewCvResBtn) {
+      e.stopPropagation();
+      openCvModal(viewCvResBtn.dataset.viewCvResume, viewCvResBtn.dataset.roleId || null);
+      return;
+    }
+
+    const viewCvCandBtn = t.closest("[data-view-cv-cand]");
+    if (viewCvCandBtn) {
+      e.stopPropagation();
+      const c = candById(viewCvCandBtn.dataset.viewCvCand);
+      if (c) openCvModal(c.resumeId, c.roleId);
+      return;
+    }
+
+    const delRoleBtn = t.closest("[data-del-role]");
+    if (delRoleBtn) {
+      e.stopPropagation();
+      const id = delRoleBtn.dataset.delRole;
+      if (!state.debugMode) return;
+      apiFetch(`/jds/${id}`, { method: "DELETE" })
+        .then(() => { closeModal(); return loadFromBackend(); })
+        .then(() => toast("Job description deleted"))
+        .catch((err) => toast(`Delete failed: ${err.message}`, "warn"));
+      return;
+    }
+
+    const rpHideBtn = t.closest("[data-rp-hide]");
+    if (rpHideBtn) {
+      popupHiddenIds.add(String(rpHideBtn.dataset.rpHide));
+      renderReplyPopup(null);
+      return;
+    }
+
+    const rhOpenBtn = t.closest("[data-rh-open]");
+    if (rhOpenBtn) {
+      const rid = String(rhOpenBtn.dataset.rhOpen);
+      popupHiddenIds.delete(rid);
+      $("#replyBellWrap")?.classList.remove("is-open");
+      renderReplyPopup(rid);
+      return;
+    }
+
+    const rpDismissBtn = t.closest("[data-rp-dismiss]");
+    if (rpDismissBtn) {
+      const rid = rpDismissBtn.dataset.rpDismiss;
+      apiFetch(`/email/replies/${rid}/dismiss`, { method: "POST" })
+        .then(() => fetchReplies(false, null))
+        .catch(() => {});
+      return;
+    }
+
+    const rpSendBtn = t.closest("[data-rp-send]");
+    if (rpSendBtn) {
+      if (rpSendBtn.disabled) return;
+      const rid = rpSendBtn.dataset.rpSend;
+      const msg = ($("#rpQuickInput")?.value || "").trim();
+      if (!msg) return toast("Type a quick reply message first", "warn");
+      rpSendBtn.disabled = true;
+      rpSendBtn.textContent = "Queuing…";
+      apiFetch(`/email/replies/${rid}/reply`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message: msg }),
+      })
+        .then(() => { toast("Reply queued in background"); return fetchReplies(false, rid); })
+        .catch((err) => { rpSendBtn.disabled = false; rpSendBtn.textContent = "Reply"; toast(`Reply failed: ${err.message}`, "warn"); });
+      return;
+    }
+
+    const rpBookBtn = t.closest("[data-rp-book]");
+    if (rpBookBtn) {
+      openBookSlotModal(rpBookBtn.dataset.rpBook);
+      return;
+    }
 
     const enterBtn = t.closest('[data-act="enter"], [data-act="enter-agent"]');
     if (enterBtn) {
@@ -1200,7 +1824,17 @@
     if (t.closest('[data-act="cover"]')) return showCover();
 
     const viewBtn = t.closest("[data-view]");
-    if (viewBtn) { showView(viewBtn.dataset.view); return; }
+    if (viewBtn) {
+      if (state.filters.candRole) {
+        state.filters.candRole = "";
+        const rf = $("#candRoleFilter");
+        if (rf) rf.value = "";
+        upgradeSelects();
+        renderCandidates();
+      }
+      showView(viewBtn.dataset.view);
+      return;
+    }
 
     if (t.closest("#drawerLayer .drawer-backdrop") || t.closest('[data-act="close-drawer"]')) return closeDrawer();
 
@@ -1208,6 +1842,7 @@
     if (roleCard) {
       state.filters.candRole = roleCard.dataset.role;
       $("#candRoleFilter").value = state.filters.candRole;
+      upgradeSelects();
       showView("candidates");
       renderCandidates();
       return;
@@ -1282,6 +1917,13 @@
 
     switch (act) {
       case "modal-close": closeModal(); break;
+      case "clear-role-filter":
+        state.filters.candRole = "";
+        if ($("#candRoleFilter")) $("#candRoleFilter").value = "";
+        upgradeSelects();
+        renderCandidates();
+        toast("Showing all candidates");
+        break;
       case "new-role": openNewRoleModal(); break;
       case "new-slot": openBookSlotModal(); break;
       case "batch-decide": openBatchModal(); break;
@@ -1292,7 +1934,24 @@
         renderCandidates();
         if (!state.selected.size) toast("No strong fits in this view", "warn");
         break;
-      case "browse": $("#fileInput").click(); break;
+      case "browse":
+        e.stopPropagation();
+        $("#browseWrap")?.classList.toggle("is-open");
+        break;
+      case "pick-files":
+        $("#browseWrap")?.classList.remove("is-open");
+        $("#fileInput").click();
+        break;
+      case "pick-folder":
+        $("#browseWrap")?.classList.remove("is-open");
+        $("#folderInput").click();
+        break;
+      case "shift-day": openShiftDayModal(); break;
+      case "toggle-reply-history":
+        e.stopPropagation();
+        $("#replyBellWrap")?.classList.toggle("is-open");
+        fetchReplies(true, null);
+        break;
       case "refresh-resumes": loadFromBackend(); toast("Repository refreshed"); break;
       case "rerank": {
         const targetJd = state.filters.candRole || (state.roles[0] && state.roles[0].id);
@@ -1356,7 +2015,7 @@
     if (t.id === "candRoleFilter") { state.filters.candRole = t.value; return renderCandidates(); }
     if (t.id === "candStatusFilter") { state.filters.candStatus = t.value; return renderCandidates(); }
     if (t.id === "candSort") { state.filters.candSort = t.value; return renderCandidates(); }
-    if (t.id === "fileInput") { handleFiles(t.files); t.value = ""; return; }
+    if (t.id === "fileInput" || t.id === "folderInput") { handleFiles(t.files); t.value = ""; return; }
   });
 
   const observedClear = (visible) => visible.forEach((c) => state.selected.delete(c.id));
@@ -1385,14 +2044,19 @@
     }
   });
 
-  /* dropzone */
+  /* dropzone — entire block clickable + folder drag-and-drop */
   const dz = $("#dropzone");
+  dz.addEventListener("click", (e) => {
+    if (e.target.closest("#dzTargetWrap") || e.target.closest("#browseWrap")) return;
+    $("#fileInput").click();
+  });
   ["dragenter", "dragover"].forEach((ev) => dz.addEventListener(ev, (e) => { e.preventDefault(); dz.classList.add("is-over"); }));
   ["dragleave", "dragend"].forEach((ev) => dz.addEventListener(ev, () => dz.classList.remove("is-over")));
-  dz.addEventListener("drop", (e) => {
+  dz.addEventListener("drop", async (e) => {
     e.preventDefault();
     dz.classList.remove("is-over");
-    handleFiles(e.dataTransfer.files);
+    const files = await collectDroppedFiles(e.dataTransfer);
+    handleFiles(files);
   });
   dz.addEventListener("keydown", (e) => { if (e.key === "Enter") $("#fileInput").click(); });
 
@@ -1424,13 +2088,53 @@
     $("#cover").addEventListener("mouseleave", () => { cp.style.transform = "none"; });
   }
 
+  /* page-wide ambient cursor glow (60fps RAF-throttled) */
+  const cursorGlow = $("#cursorGlow");
+  if (cursorGlow && window.matchMedia("(hover: hover)").matches) {
+    let glowRaf = null;
+    document.addEventListener("mousemove", (e) => {
+      if (glowRaf) return;
+      const x = e.clientX;
+      const y = e.clientY;
+      glowRaf = requestAnimationFrame(() => {
+        glowRaf = null;
+        cursorGlow.style.setProperty("--gx", `${x}px`);
+        cursorGlow.style.setProperty("--gy", `${y}px`);
+        cursorGlow.style.setProperty("--glow-on", "1");
+      });
+    }, { passive: true });
+    document.addEventListener("mouseleave", () => {
+      cursorGlow.style.setProperty("--glow-on", "0");
+    });
+  }
+
+  /* reply popup hover/focus pause -> resume 4s auto-vanish when left untouched */
+  const rpBox = $("#replyPopup");
+  if (rpBox) {
+    rpBox.addEventListener("mouseenter", () => { rpHovering = true; clearRpAutoTimer(); });
+    rpBox.addEventListener("mouseleave", () => {
+      rpHovering = false;
+      if (rpActiveId) scheduleRpAutoVanish(rpActiveId);
+    });
+    rpBox.addEventListener("focusin", () => clearRpAutoTimer());
+    rpBox.addEventListener("focusout", () => {
+      setTimeout(() => {
+        if (!rpBox.contains(document.activeElement) && rpActiveId) scheduleRpAutoVanish(rpActiveId);
+      }, 60);
+    });
+    rpBox.addEventListener("input", () => clearRpAutoTimer());
+  }
+
   window.addEventListener("resize", revealDrawerRail);
 
   /* ══════════ INIT ══════════ */
   document.body.style.overflow = "hidden";
   renderAll();
   renderAgent();
+  upgradeSelects();
   loadFromBackend();
+  fetchReplies(true, null);
+  setInterval(() => fetchReplies(true, null), 25000);
   $("#drSlotDate").value = isoDate(addDays(2));
   $("#tplSelect").addEventListener("change", renderTemplates);
   setTimeout(revealDrawerRail, 100);

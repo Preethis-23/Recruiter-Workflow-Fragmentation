@@ -12,6 +12,7 @@
 <body>
 <div class="grain" aria-hidden="true"></div>
 <div class="mesh" aria-hidden="true"><i class="m1"></i><i class="m2"></i><i class="m3"></i></div>
+<div class="cursor-glow" id="cursorGlow" aria-hidden="true"></div>
 
 <!-- ══════════ COVER ══════════ -->
 <div class="cover" id="cover">
@@ -25,17 +26,9 @@
       </span>
       <span class="brand-name">Recruiter<span class="brand-light">Workflow</span></span>
     </div>
-    <div class="cover-nav-right">
-      <span class="cover-note">local workspace · seeded bench</span>
-      <button class="btn btn-sm btn-dark" data-act="enter">
-        <span>Enter workspace</span>
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
-      </button>
-    </div>
   </header>
 
   <div class="cover-copy">
-    <span class="eyebrow"><span class="dot-live"></span> 77 résumés · 6 roles · 14 candidates loaded</span>
     <h1 class="cover-title">The hiring desk<br />that <em>works</em> with you.</h1>
     <p class="cover-sub">This isn’t a pitch. Create a role, drop a CV, rank the bench, book a round, send the mail — every action below is live.</p>
     <div class="cover-actions">
@@ -137,13 +130,20 @@
   <div class="work">
     <header class="topbar">
       <div class="crumb">
-        <span>Workspace</span>
+        <button type="button" class="crumb-link" data-act="cover" title="Back to Workspace">Workspace</button>
         <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 6 6 6-6 6"/></svg>
         <b id="crumbTitle">Job descriptions</b>
       </div>
       <div class="topbar-right">
         <div class="mini-stat"><span id="tbPipeline">0</span><small>in pipeline</small></div>
         <div class="mini-stat"><span id="tbBooked">0</span><small>booked</small></div>
+        <div class="reply-bell-wrap" id="replyBellWrap">
+          <button class="icon-btn tb-replies" id="tbReplies" data-act="toggle-reply-history" title="Candidate reply notifications (5-day history)">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+            <span class="badge-count" id="tbReplyCount">0</span>
+          </button>
+          <div class="reply-history-menu" id="replyHistoryMenu" aria-hidden="true"></div>
+        </div>
         <button class="tb-agent" data-view="agent">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m12 3 1.9 4.6L18.5 9.5l-4.6 1.9L12 16l-1.9-4.6L5.5 9.5l4.6-1.9z"/></svg>
           Ask the agent <kbd>⌘K</kbd>
@@ -198,20 +198,27 @@
         </div>
 
         <div class="upload-card">
-          <div class="dropzone" id="dropzone" tabindex="0">
+          <div class="dropzone" id="dropzone" tabindex="0" title="Click anywhere to upload resumes or drop a folder">
             <div class="dz-icon">
               <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v2.5A2.5 2.5 0 0 0 6.5 21h11a2.5 2.5 0 0 0 2.5-2.5V16"/></svg>
             </div>
             <div class="dz-text">
-              <b>Drop candidate CVs here</b>
-              <span>PDF or DOCX · parsed and ranked instantly</span>
+              <b>Click anywhere or drop CVs / folders here</b>
+              <span>Single files, multiple PDFs/DOCX, or an entire folder · parsed and ranked instantly</span>
             </div>
             <label class="dz-target" id="dzTargetWrap">
               <span>Target role</span>
               <select id="uploadRole" class="select"></select>
             </label>
-            <button class="btn btn-dark btn-sm" data-act="browse">Browse files</button>
+            <div class="browse-wrap" id="browseWrap">
+              <button class="btn btn-dark btn-sm" data-act="browse">Browse files</button>
+              <div class="browse-menu" id="browseMenu" aria-hidden="true">
+                <button type="button" class="browse-opt" data-act="pick-files">Select files (.pdf, .docx)</button>
+                <button type="button" class="browse-opt" data-act="pick-folder">Select entire folder</button>
+              </div>
+            </div>
             <input type="file" id="fileInput" accept=".pdf,.docx" multiple hidden />
+            <input type="file" id="folderInput" webkitdirectory directory multiple hidden />
           </div>
 
           <div class="upload-progress" id="uploadProgress">
@@ -231,7 +238,7 @@
           <table class="data-table" id="resumeTable">
             <thead>
               <tr>
-                <th>Candidate</th><th>Email</th><th>Applied role</th><th>Source</th><th>Added</th>
+                <th>Candidate</th><th>Email</th><th>Applied role</th><th>Added</th>
                 <th class="ta-r">Actions</th>
               </tr>
             </thead>
@@ -280,7 +287,7 @@
             <option value="name-asc">Name · A → Z</option>
           </select>
           <span class="toolbar-spacer"></span>
-          <button class="btn btn-ghost btn-sm" id="clearRoleFilter" hidden>
+          <button class="btn btn-ghost btn-sm" id="clearRoleFilter" data-act="clear-role-filter" hidden>
             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18M6 6l12 12"/></svg>
             Clear role filter
           </button>
@@ -377,6 +384,7 @@
               </div>
               <div class="cal-panel-actions">
                 <span class="count-pill sm" id="calPanelCount">0</span>
+                <button class="btn btn-ghost btn-sm" data-act="shift-day" id="btnShiftDay" title="Shift all booked meets on this day to another date">Shift meets</button>
                 <button class="btn btn-ghost btn-sm" data-act="new-slot">+ Slot</button>
               </div>
             </div>
@@ -495,7 +503,7 @@
           <span class="status-badge" id="drStatus">New</span>
         </div>
         <div class="dr-meta">
-          <span id="drRole"></span><i>·</i><span id="drEmail"></span><i>·</i><span id="drPhone"></span><i>·</i><span id="drId"></span>
+          <span id="drRole"></span><i>·</i><span id="drEmail"></span><i>·</i><span id="drPhone"></span>
         </div>
       </div>
       <button class="btn btn-ghost btn-xs" data-act="dr-view-cv" title="View CV">View CV</button>
@@ -551,6 +559,10 @@
             <h4>Semantic fit</h4>
             <p id="drExplain">Ranked against the requisition with the local TF-IDF pipeline.</p>
           </div>
+        </div>
+        <div class="panel inset">
+          <div class="panel-head"><h3>Extracted skills</h3><span class="count-pill sm" id="drSkillMatchCount">0 matched</span></div>
+          <div class="rc-skills" id="drSkills"></div>
         </div>
         <div class="panel inset">
           <div class="panel-head"><h3>Executive summary</h3><button class="btn btn-ghost btn-xs" data-act="dr-gen-summary">Regenerate</button></div>
@@ -613,6 +625,7 @@
 </div>
 
 <div class="modal-layer" id="modalLayer" aria-hidden="true"></div>
+<div class="reply-popup" id="replyPopup" aria-hidden="true"></div>
 <div class="toasts" id="toasts" aria-live="polite"></div>
 
 <script src="app.js"></script>

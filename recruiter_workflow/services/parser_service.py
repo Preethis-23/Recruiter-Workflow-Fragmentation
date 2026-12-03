@@ -104,19 +104,27 @@ def parse_resume_sections(raw_text: str) -> dict[str, Optional[str]]:
             if phone_match and len(re.sub(r"\D", "", phone_match.group(0))) >= 10:
                 sections["phone"] = phone_match.group(0).strip()
 
-        # Section headers
+        # Section headers (supports variations like "Technical Skills & Tools", "Professional Experience", etc.)
         lower = stripped.lower()
+        clean_header = re.sub(r"[:\-\u2014]+$", "", lower).strip()
         header_match = re.match(
-            r"^(education|skills|projects|experience|certifications|work\s*experience|technical\s*skills)[:\s]*$",
-            lower,
+            r"^(education|academic\s*background|skills|technical\s*skills|core\s*skills|key\s*skills|skills\s*(?:&|and)\s*technologies|tech\s*stack|projects|academic\s*projects|personal\s*projects|key\s*projects|experience|work\s*experience|professional\s*experience|internship\s*experience|internships|certifications|certificates|achievements|competitions(?:\s*(?:&|and)\s*problem\s*solving)?|summary|profile)$",
+            clean_header,
         )
         if header_match:
             key = header_match.group(1)
-            # Normalise keys
-            if key == "work experience":
+            if any(w in key for w in ("experience", "internship")):
                 key = "experience"
-            elif key == "technical skills":
+            elif any(w in key for w in ("skill", "tech")):
                 key = "skills"
+            elif "project" in key:
+                key = "projects"
+            elif "education" in key or "academic" in key:
+                key = "education"
+            elif any(w in key for w in ("certif", "achiev", "competition")):
+                key = "certifications"
+            else:
+                key = None
             current_section = key
             continue
 
@@ -132,3 +140,44 @@ def parse_resume_sections(raw_text: str) -> dict[str, Optional[str]]:
             sections[key] = "\n".join(lines_list)
 
     return sections
+
+
+_KNOWN_SKILLS_CATALOG = [
+    "Python", "JavaScript", "TypeScript", "Java", "C", "C++", "C#", "Go", "Rust", "SQL", "NoSQL",
+    "FastAPI", "Django", "Flask", "React", "Next.js", "Node.js", "Express", "Angular", "Vue",
+    "HTML", "CSS", "TailwindCSS", "GraphQL", "REST APIs", "Pydantic", "SQLAlchemy",
+    "PostgreSQL", "MySQL", "SQLite", "MongoDB", "Redis", "Celery", "RabbitMQ", "Kafka",
+    "Docker", "Kubernetes", "AWS", "GCP", "Azure", "Terraform", "CI/CD", "Linux", "Git",
+    "PyTorch", "TensorFlow", "Keras", "Scikit-learn", "NumPy", "Pandas", "Hugging Face",
+    "LangChain", "LangGraph", "RAG", "LLMs", "NLP", "Computer Vision", "MLOps", "Machine Learning",
+    "Deep Learning", "Prompt Engineering", "Selenium", "Playwright", "pytest", "Figma",
+]
+
+
+def extract_all_skills(raw_text: Optional[str] = None, skills_text: Optional[str] = None) -> list[str]:
+    """Extract every important skill cleanly from parsed skills and full resume text."""
+    seen: dict[str, str] = {}
+
+    def _add(token: str):
+        cleaned = re.sub(r"^[•\-*]\s*", "", token).strip(" .;|")
+        # Strip category prefixes like "Languages: Python" -> "Python"
+        if ":" in cleaned:
+            cleaned = cleaned.split(":", 1)[1].strip()
+        if not cleaned or len(cleaned) > 45:
+            return
+        key = cleaned.lower()
+        if key not in seen:
+            seen[key] = cleaned
+
+    if skills_text:
+        for line in str(skills_text).replace("\n", ",").split(","):
+            _add(line)
+
+    if raw_text:
+        for skill in _KNOWN_SKILLS_CATALOG:
+            pattern = r"(?<![A-Za-z0-9])" + re.escape(skill) + r"(?![A-Za-z0-9])"
+            if re.search(pattern, raw_text, re.IGNORECASE):
+                if skill.lower() not in seen:
+                    seen[skill.lower()] = skill
+
+    return list(seen.values())

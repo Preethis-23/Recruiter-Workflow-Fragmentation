@@ -32,6 +32,7 @@ MIDDLEWARE = [
     'django.contrib.auth.middleware.AuthenticationMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
+    'recruiter_workflow_django.rate_limit.AIRateLimitMiddleware',
 ]
 
 ROOT_URLCONF = 'recruiter_project.urls'

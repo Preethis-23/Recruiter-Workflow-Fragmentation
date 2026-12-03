@@ -44,6 +44,10 @@ urlpatterns = [
     path('email/generate/', views.email_generate, name='email_generate_slash'),
     path('email/send', views.email_send, name='email_send'),
     path('email/send/', views.email_send, name='email_send_slash'),
+    path('email/replies', views.email_replies_collection, name='email_replies'),
+    path('email/replies/', views.email_replies_collection, name='email_replies_slash'),
+    path('email/replies/<int:reply_id>/dismiss', views.email_reply_dismiss, name='email_reply_dismiss'),
+    path('email/replies/<int:reply_id>/reply', views.email_reply_send, name='email_reply_send'),
 
     # Interview Questions
     path('interview/questions/<int:candidate_id>', views.interview_questions, name='interview_questions'),
@@ -54,6 +58,8 @@ urlpatterns = [
     # Meetings
     path('meetings/', views.meetings_collection, name='meetings_collection'),
     path('meetings', views.meetings_collection, name='meetings_collection_noslash'),
+    path('meetings/reschedule-day', views.meetings_reschedule_day, name='meetings_reschedule_day'),
+    path('meetings/reschedule-day/', views.meetings_reschedule_day, name='meetings_reschedule_day_slash'),
     path('meetings/candidate/<int:candidate_id>', views.meetings_by_candidate, name='meetings_by_candidate'),
     path('meetings/candidate/<int:candidate_id>/', views.meetings_by_candidate, name='meetings_by_candidate_slash'),
     path('meetings/<int:meeting_id>', views.meeting_detail, name='meeting_detail'),

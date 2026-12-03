@@ -11,7 +11,7 @@ from django.conf import settings as django_settings
 from sqlalchemy.orm import joinedload
 from recruiter_workflow.config import settings
 from recruiter_workflow.database import SessionLocal
-from recruiter_workflow.models import JobDescription, Resume, Candidate, RecruitmentStage, Meeting
+from recruiter_workflow.models import JobDescription, Resume, Candidate, RecruitmentStage, Meeting, CandidateReply
 from recruiter_workflow.schemas import (
     JobDescriptionCreate,
     JobDescriptionUpdate,
@@ -24,7 +24,7 @@ from recruiter_workflow.schemas import (
 from recruiter_workflow.services.parser_service import extract_text, parse_resume_sections
 from recruiter_workflow.services.ranking_service import rank_resumes_for_jd, get_ranked_candidates
 from recruiter_workflow.services.llm_service import generate_summary, generate_interview_questions
-from recruiter_workflow.services.email_service import generate_email, send_email_notification
+from recruiter_workflow.services.email_service import generate_email, send_email_notification, enqueue_email_notification, sync_imap_candidate_replies
 from recruiter_workflow.services.agent_service import execute_agent, execute_pipeline, AGENT_TOOLS
 
 
@@ -60,6 +60,7 @@ def health_check(request):
         "version": settings.APP_VERSION,
         "environment": settings.ENVIRONMENT,
         "llm_provider": settings.LLM_PROVIDER,
+        "debug": bool(django_settings.DEBUG),
     })
 
 
@@ -283,6 +284,9 @@ def resume_upload(request):
             return JsonResponse({"detail": str(exc)}, status=400)
 
         parsed = parse_resume_sections(raw_text)
+        from recruiter_workflow.services.parser_service import extract_all_skills
+        all_sk = extract_all_skills(raw_text, parsed.get("skills"))
+        clean_skills_str = ", ".join(all_sk) if all_sk else parsed.get("skills")
 
         resume = Resume(
             file_path=file_path,
@@ -290,7 +294,7 @@ def resume_upload(request):
             email=parsed.get("email"),
             phone=parsed.get("phone"),
             education=parsed.get("education"),
-            skills=parsed.get("skills"),
+            skills=clean_skills_str,
             projects=parsed.get("projects"),
             experience=parsed.get("experience"),
             certifications=parsed.get("certifications"),
@@ -299,6 +303,17 @@ def resume_upload(request):
         db.add(resume)
         db.commit()
         db.refresh(resume)
+
+        if not jd_id:
+            # Automatically assign to best-matching active JD so every resume has a Candidate profile
+            all_jds = db.query(JobDescription).all()
+            if all_jds:
+                from recruiter_workflow.services.embedding_service import compute_similarity
+                best_jd = max(
+                    all_jds,
+                    key=lambda j: compute_similarity(f"{j.title}\n{j.description}\n{j.required_skills or ''}", raw_text or "")
+                )
+                jd_id = best_jd.id
 
         if jd_id:
             candidate = Candidate(jd_id=jd_id, resume_id=resume.id, status="New")
@@ -348,6 +363,9 @@ def resume_upload_path(request):
             return JsonResponse({"detail": str(exc)}, status=400)
 
         parsed = parse_resume_sections(raw_text)
+        from recruiter_workflow.services.parser_service import extract_all_skills
+        all_sk = extract_all_skills(raw_text, parsed.get("skills"))
+        clean_skills_str = ", ".join(all_sk) if all_sk else parsed.get("skills")
 
         resume = Resume(
             file_path=file_path,
@@ -355,7 +373,7 @@ def resume_upload_path(request):
             email=parsed.get("email"),
             phone=parsed.get("phone"),
             education=parsed.get("education"),
-            skills=parsed.get("skills"),
+            skills=clean_skills_str,
             projects=parsed.get("projects"),
             experience=parsed.get("experience"),
             certifications=parsed.get("certifications"),
@@ -920,22 +938,109 @@ def email_send(request):
             )
 
         to_email = (body.get("to_email") or "").strip() or (candidate.resume.email if candidate.resume else "candidate@example.com")
-        send_result = send_email_notification(
+        candidate.email_status = "Queued"
+        candidate.email_error_reason = None
+        db.commit()
+        enqueue_email_notification(
             to_email=to_email,
             subject=result["subject"],
-            body=result["body"]
+            body=result["body"],
+            candidate_id=candidate.id,
         )
+        return JsonResponse({"success": True, "queued": True, "message": f"Email queued for delivery to {to_email}"})
+    finally:
+        db.close()
 
-        if send_result.get("success"):
-            candidate.email_status = "Sent"
-            candidate.email_error_reason = None
+
+@csrf_exempt
+def email_replies_collection(request):
+    """List candidate email replies within 5-day TTL (optionally syncing IMAP) or record a new reply."""
+    from datetime import timedelta
+    db = _get_db()
+    try:
+        if request.method == 'GET':
+            if request.GET.get("sync") == "1":
+                sync_imap_candidate_replies(db)
+            cutoff = datetime.utcnow() - timedelta(days=5)
+            # Expire notifications older than 5-day TTL
+            db.query(CandidateReply).filter(CandidateReply.received_at < cutoff).delete()
             db.commit()
-            return JsonResponse({"success": True, "message": f"Email successfully sent to {to_email}"})
-        else:
-            candidate.email_status = "Failed"
-            candidate.email_error_reason = send_result.get("error", "Unknown sending error")
+            replies = db.query(CandidateReply).order_by(CandidateReply.is_read.asc(), CandidateReply.received_at.desc()).all()
+            unread_count = sum(1 for r in replies if not r.is_read)
+            return JsonResponse({
+                "unread_count": unread_count,
+                "ttl_days": 5,
+                "replies": [r.to_dict() for r in replies],
+            })
+
+        elif request.method == 'POST':
+            body = _json_body(request)
+            cand_id = body.get("candidate_id")
+            cand = None
+            if cand_id:
+                cand = db.query(Candidate).options(
+                    joinedload(Candidate.resume), joinedload(Candidate.job_description)
+                ).filter(Candidate.id == int(cand_id)).first()
+            cand_name = body.get("candidate_name") or (cand.resume.candidate_name if cand and cand.resume else "Candidate")
+            cand_email = body.get("candidate_email") or (cand.resume.email if cand and cand.resume else "candidate@example.com")
+            role_title = body.get("role_title") or (cand.job_description.title if cand and cand.job_description else "Open Position")
+            reply = CandidateReply(
+                candidate_id=cand.id if cand else None,
+                candidate_name=cand_name,
+                candidate_email=cand_email,
+                role_title=role_title,
+                subject=body.get("subject", "Re: Interview & Application Update"),
+                body=body.get("body", "Thank you for reaching out! I am available to connect."),
+                is_read=False,
+            )
+            db.add(reply)
             db.commit()
-            return JsonResponse({"success": False, "error": candidate.email_error_reason})
+            db.refresh(reply)
+            return JsonResponse(reply.to_dict(), status=201)
+
+        return JsonResponse({"detail": "Method not allowed"}, status=405)
+    finally:
+        db.close()
+
+
+@csrf_exempt
+def email_reply_dismiss(request, reply_id: int):
+    """Mark a candidate reply notification as read/handled."""
+    if request.method != 'POST':
+        return JsonResponse({"detail": "Method not allowed"}, status=405)
+    db = _get_db()
+    try:
+        reply = db.query(CandidateReply).filter(CandidateReply.id == reply_id).first()
+        if not reply:
+            return JsonResponse({"detail": "Reply not found"}, status=404)
+        reply.is_read = True
+        db.commit()
+        return JsonResponse({"success": True})
+    finally:
+        db.close()
+
+
+@csrf_exempt
+def email_reply_send(request, reply_id: int):
+    """Queue a quick response email directly back to a candidate while retaining conversation history."""
+    if request.method != 'POST':
+        return JsonResponse({"detail": "Method not allowed"}, status=405)
+    body = _json_body(request)
+    message = (body.get("message") or "").strip()
+    if not message:
+        return JsonResponse({"detail": "Reply message cannot be empty"}, status=400)
+    db = _get_db()
+    try:
+        reply = db.query(CandidateReply).filter(CandidateReply.id == reply_id).first()
+        if not reply:
+            return JsonResponse({"detail": "Reply not found"}, status=404)
+        subj = reply.subject if reply.subject.lower().startswith("re:") else f"Re: {reply.subject}"
+        reply.recruiter_reply = message
+        reply.replied_at = datetime.utcnow()
+        reply.is_read = True
+        db.commit()
+        enqueue_email_notification(reply.candidate_email, subj, message, candidate_id=reply.candidate_id)
+        return JsonResponse({"success": True, "queued": True, "message": f"Reply queued for {reply.candidate_email}"})
     finally:
         db.close()
 
@@ -1148,6 +1253,74 @@ def meetings_collection(request):
         db.close()
 
 
+@csrf_exempt
+def meetings_reschedule_day(request):
+    """Shift all meetings on `from_date` (YYYY-MM-DD) to `to_date` (YYYY-MM-DD) and notify candidates."""
+    if request.method != 'POST':
+        return JsonResponse({"detail": "Method not allowed"}, status=405)
+    body = _json_body(request)
+    from_date_str = (body.get("from_date") or "").strip()[:10]
+    to_date_str = (body.get("to_date") or "").strip()[:10]
+    send_email = bool(body.get("send_email", True))
+    if not from_date_str or not to_date_str:
+        return JsonResponse({"detail": "Both from_date and to_date are required"}, status=400)
+    try:
+        from datetime import date as _date
+        target_date = _date.fromisoformat(to_date_str)
+    except Exception:
+        return JsonResponse({"detail": "Invalid date format (expected YYYY-MM-DD)"}, status=400)
+
+    db = _get_db()
+    try:
+        all_meetings = db.query(Meeting).all()
+        shifted = []
+        emails_sent = 0
+        for m in all_meetings:
+            if not m.scheduled_at:
+                continue
+            cur_dt = m.scheduled_at
+            if cur_dt.strftime("%Y-%m-%d") != from_date_str:
+                continue
+            new_dt = cur_dt.replace(year=target_date.year, month=target_date.month, day=target_date.day)
+            m.scheduled_at = new_dt
+            cand = db.query(Candidate).options(
+                joinedload(Candidate.resume), joinedload(Candidate.job_description)
+            ).filter(Candidate.id == m.candidate_id).first()
+            if cand:
+                cand.scheduled_date = new_dt
+                db.add(RecruitmentStage(
+                    candidate_id=cand.id,
+                    stage="Interview Rescheduled",
+                    scheduled_date=new_dt,
+                    notes=f"Rescheduled from {from_date_str} to {to_date_str} at {new_dt.strftime('%H:%M')}.",
+                ))
+                if send_email and cand.resume and cand.resume.email:
+                    cand_name = cand.resume.candidate_name or "Candidate"
+                    role_title = cand.job_description.title if cand.job_description else "Open Position"
+                    subj = f"Interview Rescheduled: {m.title} — {role_title}"
+                    msg_body = (
+                        f"Hi {cand_name},\n\n"
+                        f"Your scheduled meeting ({m.title}) for the {role_title} position has been moved from {from_date_str} "
+                        f"to {to_date_str} at {new_dt.strftime('%H:%M')}.\n"
+                        + (f"Meeting link: {m.meeting_link}\n\n" if m.meeting_link else "\n")
+                        + "Please let us know if you need any adjustment.\n\nBest regards,\nRecruitment Team"
+                    )
+                    enqueue_email_notification(cand.resume.email, subj, msg_body, candidate_id=cand.id)
+                    cand.email_status = "Queued"
+                    emails_sent += 1
+            shifted.append(m.id)
+        db.commit()
+        return JsonResponse({
+            "success": True,
+            "moved_count": len(shifted),
+            "emails_sent": emails_sent,
+            "from_date": from_date_str,
+            "to_date": to_date_str,
+        })
+    finally:
+        db.close()
+
+
 # ─── AI Agent ───────────────────────────────────────────────────────────────
 
 @csrf_exempt
@@ -1171,6 +1344,7 @@ def agent_execute_view(request):
             "actions": result.get("actions", []),
             "iterations": result.get("iterations", 0),
             "shortlisted_candidates": result.get("shortlisted_candidates", []),
+            "options": result.get("options", []),
         })
     except Exception as e:
         return JsonResponse({"detail": f"Agent execution failed: {str(e)}"}, status=500)
