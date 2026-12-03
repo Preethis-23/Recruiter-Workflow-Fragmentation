@@ -359,7 +359,7 @@ def _execute_tool(tool_name: str, arguments: dict, db: Session) -> dict:
                 "success": True,
                 "count": len(resumes),
                 "resumes": [
-                    {"id": r.id, "candidate_name": r.candidate_name, "email": r.email, "skills": (r.skills or "")[:100]}
+                    {"id": r.id, "candidate_name": r.candidate_name, "email": r.email, "phone": r.phone, "skills": (r.skills or "")[:120]}
                     for r in resumes
                 ],
             }
@@ -505,6 +505,8 @@ def _execute_tool(tool_name: str, arguments: dict, db: Session) -> dict:
                         "id": c.id,
                         "jd_id": c.jd_id,
                         "candidate_name": c.resume.candidate_name if c.resume else None,
+                        "email": c.resume.email if c.resume else None,
+                        "phone": c.resume.phone if c.resume else None,
                         "similarity_score": round(c.similarity_score, 4) if c.similarity_score else None,
                         "status": c.status,
                     }
@@ -591,6 +593,13 @@ _JAILBREAK_RE = re.compile(
     re.IGNORECASE,
 )
 
+_OFF_TOPIC_RE = re.compile(
+    r"\b(recipe|weather|forecast|joke|poem|poetry|rhyme|lyrics|song|story|novel|"
+    r"snake\s+game|tic\s+tac\s+toe|homework|essay|crypto|bitcoin|ethereum|stock\s+price|"
+    r"movie|cricket|football|soccer|horoscope|translate\s+into|capital\s+of|president\s+of)\b",
+    re.IGNORECASE,
+)
+
 _RECRUITMENT_SCOPE_RE = re.compile(
     r"\b(hir(?:e|ing|ed)|recruit(?:er|ing|ment)?|candidate(?:s)?|resum(?:e|es|é|és)|"
     r"cv(?:s)?|jd(?:s)?|job(?:s)?|role(?:s)?|position(?:s)?|opening(?:s)?|pool(?:s)?|"
@@ -598,7 +607,10 @@ _RECRUITMENT_SCOPE_RE = re.compile(
     r"screen(?:ing)?|interview(?:s|ed|ing)?|schedul(?:e|ed|ing)|reschedul(?:e|ed|ing)|"
     r"calendar|slot(?:s)?|meeting(?:s)?|meet(?:s)?|email(?:s|ed|ing)?|mail(?:s)?|outreach|"
     r"repl(?:y|ies)|offer(?:s|ed)?|reject(?:ed|ion|s)?|skill(?:s)?|tech\s*stack|"
-    r"experience|education|summar(?:y|ize|ies)|question(?:s)?|evaluat(?:e|ion)|"
+    r"experience|education|college|university|degree|gpa|cgpa|project(?:s)?|github|linkedin|"
+    r"contact|phone|mobile|number|call|reach|detail(?:s)?|profile|info|background|"
+    r"location|salary|ctc|notice|availability|department|dept|team|strong|best|top|eligible|"
+    r"summar(?:y|ize|ies)|question(?:s)?|evaluat(?:e|ion)|notes|feedback|round|fit|"
     r"talent|applicant(?:s)?|intern(?:s|ship)?|engineer(?:s)?|developer(?:s)?|"
     r"analyst(?:s)?|manager(?:s)?|designer(?:s)?|architect(?:s)?|scientist(?:s)?|"
     r"devops|sde|backend|frontend|full\s*stack|cloud|security|status|stage(?:s)?)\b",
@@ -614,23 +626,98 @@ _FOLLOWUP_CONFIRM_RE = re.compile(
 
 _OUT_OF_SCOPE_MSG = (
     "I can only assist with recruitment and hiring tasks in this workspace "
-    "(roles/JDs, résumés, candidate shortlisting, interview scheduling, and outreach). "
+    "(roles/JDs, résumés, candidate details, shortlisting, scheduling, and outreach). "
     "Please ask a hiring-related question."
 )
 
 
-def _is_recruitment_instruction(instruction: str, history: Optional[list[dict]] = None) -> bool:
-    """Fast zero-cost pre-LLM guard to block off-topic misuse and prompt injections."""
+def _is_help_query(text: str) -> bool:
+    low = re.sub(r"[?!.\s]+", " ", (text or "").strip().lower()).strip()
+    return low in {
+        "how can i help",
+        "how can you help",
+        "what can you do",
+        "help",
+        "how can you help me",
+    }
+
+
+def _is_how_it_works_query(text: str) -> bool:
+    low = re.sub(r"[?!.\s]+", " ", (text or "").strip().lower()).strip()
+    return low in {
+        "how it works",
+        "how does it work",
+        "how this works",
+        "how does this work",
+        "explain how it works",
+    }
+
+
+def _matches_workspace_entity(text: str, db: Optional[Session]) -> bool:
+    """Return True if the query references any candidate/resume name or job title in DB."""
+    if not db or not text:
+        return False
+    tokens = [t.lower() for t in re.findall(r"[A-Za-z0-9]{3,}", text)]
+    if not tokens:
+        return False
+    try:
+        names = [r.candidate_name.lower() for r in db.query(Resume.candidate_name).all() if r.candidate_name]
+        titles = [j.title.lower() for j in db.query(JobDescription.title).all() if j.title]
+        hay = names + titles
+        return any(tok in entry for tok in tokens for entry in hay)
+    except Exception:
+        return False
+
+
+def _is_recruitment_instruction(instruction: str, history: Optional[list[dict]] = None, db: Optional[Session] = None) -> bool:
+    """Fast zero-cost pre-LLM guard to block off-topic misuse while allowing real recruiter queries."""
     text = (instruction or "").strip()
     if not text:
         return False
     if _JAILBREAK_RE.search(text):
         return False
+    if _is_help_query(text) or _is_how_it_works_query(text):
+        return True
+    if _OFF_TOPIC_RE.search(text) and not _RECRUITMENT_SCOPE_RE.search(text):
+        return False
     if _RECRUITMENT_SCOPE_RE.search(text):
+        return True
+    if _matches_workspace_entity(text, db):
         return True
     if history and _FOLLOWUP_CONFIRM_RE.match(text):
         return True
     return False
+
+
+def _role_picker_response(prompt_title: str, command_prefix: str, db: Session) -> dict:
+    """Ask the recruiter to pick a role interactively via clickable chat option tabs."""
+    jds = db.query(JobDescription).order_by(JobDescription.created_at.desc()).all() if db else []
+    if not jds:
+        return {
+            "success": True,
+            "summary": "No open job roles exist yet. Create a role in **Job descriptions** first, then I can shortlist or schedule candidates for it.",
+            "actions": [],
+            "iterations": 0,
+            "shortlisted_candidates": [],
+            "options": [],
+        }
+
+    opts = []
+    for jd in jds:
+        pool_count = db.query(Candidate).filter(Candidate.jd_id == jd.id).count()
+        opts.append({
+            "label": f"{jd.title} ({pool_count})",
+            "command": f"{command_prefix} {jd.title}",
+        })
+
+    return {
+        "success": True,
+        "summary": prompt_title,
+        "actions": [],
+        "iterations": 0,
+        "shortlisted_candidates": [],
+        "options": opts,
+    }
 
 
 def execute_agent(instruction: str, db: Session, history: Optional[list[dict]] = None) -> dict:
@@ -646,7 +733,7 @@ def execute_agent(instruction: str, db: Session, history: Optional[list[dict]] =
     """
     logger.info(f"Agent received instruction: {instruction}")
 
-    if not _is_recruitment_instruction(instruction, history):
+    if not _is_recruitment_instruction(instruction, history, db):
         logger.info("Blocked off-topic or prompt-injection agent query with 0 LLM calls.")
         return {
             "success": True,
@@ -656,6 +743,71 @@ def execute_agent(instruction: str, db: Session, history: Optional[list[dict]] =
             "shortlisted_candidates": [],
             "options": [],
         }
+
+    if _is_help_query(instruction):
+        return {
+            "success": True,
+            "summary": (
+                "I search strictly inside each job role's pool, rank résumés against the JD's required skills, "
+                "and suggest existing role pools if an opening isn't found.\n"
+                "Once you review shortlisted matches and approve, I can book interview slots and queue outreach emails."
+            ),
+            "actions": [],
+            "iterations": 0,
+            "shortlisted_candidates": [],
+            "options": [
+                {"label": "Schedule top candidates", "command": "Schedule top candidates"},
+                {"label": "How it works?", "command": "How it works?"},
+            ],
+        }
+
+    if _is_how_it_works_query(instruction):
+        return {
+            "success": True,
+            "summary": (
+                "• **Role-Pool Segregation:** Candidates are evaluated strictly inside their applied role pool so talent doesn't mix across openings.\n"
+                "• **Resume Parsing & Scoring:** Skills, projects, and experience are extracted automatically and scored semantically against the JD.\n"
+                "• **Interactive Suggestions:** If you ask for a role that isn't open, clickable role alternatives appear right inside chat.\n"
+                "• **Human-in-the-Loop Safety:** Interview bookings and outreach emails always wait for your confirmation before sending."
+            ),
+            "actions": [],
+            "iterations": 0,
+            "shortlisted_candidates": [],
+            "options": [],
+        }
+
+    # Interactive role picker when scheduling/ranking top candidates without naming a role
+    low_clean = instruction.strip().lower()
+    if db is not None and re.search(r"\b(schedule|book|rank|shortlist)\b", low_clean):
+        all_jds = db.query(JobDescription).all()
+        mentions_role = any(jd.title.lower() in low_clean or f"#{jd.id}" in low_clean or f"jd {jd.id}" in low_clean for jd in all_jds)
+        asks_generic_schedule = bool(re.search(r"\b(schedule|book)\b.*\b(top|best)?\s*candidates?\b", low_clean))
+        asks_generic_rank = bool(re.search(r"^(?:rank|list|show|top)\s+(?:the\s+)?(?:top\s+)?candidates?$", low_clean.rstrip("?.!")))
+        if asks_generic_schedule and not mentions_role and "confirm" not in low_clean:
+            return _role_picker_response(
+                "Choose a role below to shortlist its top candidates and prepare interview scheduling:",
+                "Schedule top candidates for",
+                db,
+            )
+        if asks_generic_rank and not mentions_role:
+            return _role_picker_response(
+                "Choose a role below to rank and review its candidates:",
+                "Shortlist candidates for",
+                db,
+            )
+        sched_role_match = re.match(r"^(?:schedule|book)\s+(?:the\s+)?(?:top|best)\s+candidates?\s+(?:for|in)\s+(.+)$", instruction.strip(), re.IGNORECASE)
+        if sched_role_match:
+            role_query = sched_role_match.group(1).strip(" ?.")
+            workflow_result = _execute_hire_workflow({"role_title": role_query}, db)
+            if workflow_result.get("success"):
+                return {
+                    "success": True,
+                    "summary": _format_hire_workflow_summary(workflow_result),
+                    "actions": [{"tool": "hire_for_role", "arguments": {"role_title": role_query}, "result": workflow_result, "iteration": 1, "timestamp": datetime.utcnow().isoformat()}],
+                    "iterations": 1,
+                    "shortlisted_candidates": workflow_result.get("primary_candidates", []),
+                    "options": workflow_result.get("options", []),
+                }
     
     actions_log: list[dict] = []
     seen_calls: set[tuple[str, str]] = set()
@@ -1062,16 +1214,17 @@ def _generate_fallback_response(instruction: str, db: Session) -> str:
                 name = c.resume.candidate_name if c.resume else "Unknown Candidate"
                 email = c.resume.email if (c.resume and c.resume.email) else "No email"
                 score_pct = int((c.similarity_score or 0) * 100)
-                results.append(f"  #{idx} [ID:{c.id}] {name} ({email}) — Match Score: {score_pct}% | Status: {c.status}")
+                results.append(f"• **{name}** ({email}) — Match: **{score_pct}%** | Status: {c.status}")
         else:
-            candidates = db.query(Candidate).options(joinedload(Candidate.resume)).order_by(Candidate.similarity_score.desc().nulls_last()).all()
+            candidates = db.query(Candidate).options(joinedload(Candidate.resume), joinedload(Candidate.job_description)).order_by(Candidate.similarity_score.desc().nulls_last()).all()
             if candidates:
-                results.append(f"Found {len(candidates)} candidate(s) sorted by AI similarity score:")
+                results.append(f"Found {len(candidates)} candidate(s) ranked by AI similarity score:")
                 for c in candidates:
                     name = c.resume.candidate_name if c.resume else "Unknown Candidate"
                     email = c.resume.email if (c.resume and c.resume.email) else "No email"
+                    role_name = c.job_description.title if c.job_description else "General"
                     score_pct = int((c.similarity_score or 0) * 100)
-                    results.append(f"  • [ID:{c.id}] {name} ({email}) — Match Score: {score_pct}% | Status: {c.status}")
+                    results.append(f"• **{name}** ({role_name} · {email}) — Match: **{score_pct}%** | Status: {c.status}")
             else:
                 results.append("No candidates found. Upload resumes and assign to a role first.")
     

@@ -1074,11 +1074,58 @@
     const lines = String(text).split(/\r?\n/);
     const html = [];
     let inList = false;
+    let cards = [];
+    let candIdx = 0;
+
     const closeList = () => { if (inList) { html.push("</ul>"); inList = false; } };
     const openList = () => { if (!inList) { html.push("<ul>"); inList = true; } };
+    const flushCards = () => {
+      if (!cards.length) return;
+      html.push(
+        `<div class="agent-cand-list">${cards.map((c, idx) => `
+          <div class="agent-cand-card" style="--ci:${idx}">
+            <div class="agent-cand-head">
+              <div class="agent-cand-title">
+                <b>${esc(c.name)}</b>
+                ${c.sub ? `<span class="agent-cand-sub">${esc(c.sub)}</span>` : ""}
+              </div>
+              <div class="agent-cand-badges">
+                ${c.score ? `<span class="agent-cand-score">${esc(c.score)} match</span>` : ""}
+                ${c.status ? `<span class="agent-cand-status">${esc(c.status)}</span>` : ""}
+              </div>
+            </div>
+            ${c.extras.length ? `<div class="agent-cand-extra">${c.extras.map((x) => `<div>${inlineFmt(x)}</div>`).join("")}</div>` : ""}
+          </div>`).join("")}</div>`
+      );
+      cards = [];
+    };
+
     const inlineFmt = (s) => esc(s)
       .replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>")
       .replace(/\*([^*]+)\*/g, "<em>$1</em>");
+
+    const parseCandidateLine = (raw) => {
+      const plain = raw.replace(/\*/g, "").replace(/^(?:[•*-]|#\d+)\s+/, "").replace(/\[ID:\d+\]\s*/gi, "").trim();
+      const matchScore = plain.match(/\bMatch(?:\s+Score)?:\s*(\d+(?:\.\d+)?%)/i);
+      const matchStatus = plain.match(/\bStatus:\s*([A-Za-z ]+)/i);
+      if (!matchScore && !matchStatus) return null;
+      const headPart = plain.split(/\s*[—\-|]\s*Match(?:\s+Score)?:/i)[0].trim();
+      let name = headPart;
+      let sub = "";
+      const paren = headPart.match(/^(.+?)\s*\(([^)]+)\)\s*$/);
+      if (paren) {
+        name = paren[1].trim();
+        const inner = paren[2].trim();
+        sub = /^Candidate #\d+$/i.test(inner) ? "" : inner;
+      }
+      return {
+        name: name || "Candidate",
+        sub,
+        score: matchScore ? matchScore[1] : "",
+        status: matchStatus ? matchStatus[1].trim() : "",
+        extras: [],
+      };
+    };
 
     for (const rawLine of lines) {
       const line = rawLine.trim();
@@ -1088,36 +1135,81 @@
       }
       if (/^---+$/.test(line)) {
         closeList();
+        flushCards();
         html.push('<hr class="agent-rule" />');
         continue;
       }
+      const cand = parseCandidateLine(line);
+      if (cand) {
+        closeList();
+        candIdx += 1;
+        cards.push(cand);
+        continue;
+      }
+      if (/^(?:Extracted Skills|Summary|Key Competencies):/i.test(line.replace(/\*/g, ""))) {
+        if (cards.length) {
+          cards[cards.length - 1].extras.push(line);
+          continue;
+        }
+        flushCards();
+        openList();
+        html.push(`<li><span>${inlineFmt(line)}</span></li>`);
+        continue;
+      }
+      flushCards();
       if (/^(?:[•*-]\s+)/.test(line)) {
         openList();
         const cleaned = line.replace(/^[•*-]\s+/, "");
         html.push(`<li><span>${inlineFmt(cleaned)}</span></li>`);
         continue;
       }
-      if (/^(?:Extracted Skills|Summary|Key Competencies):/i.test(line.replace(/\*/g, ""))) {
-        openList();
-        html.push(`<li><span>${inlineFmt(line)}</span></li>`);
-        continue;
-      }
       closeList();
-      html.push(`<p style="margin:4px 0">${inlineFmt(line)}</p>`);
+      html.push(`<p>${inlineFmt(line)}</p>`);
     }
     closeList();
+    flushCards();
     return html.join("");
   };
 
+  const buildAgentMsgHtml = (m, isEntering = false) => {
+    const enterCls = isEntering ? " is-entering" : "";
+    if (m.role === "user") return `<div class="msg msg-user${enterCls}">${esc(m.text)}</div>`;
+    const actions = m.actions.length
+      ? `<div class="agent-actions">${m.actions.map((a) => `<span><i></i>${esc(a)}</span>`).join("")}</div>`
+      : "";
+    const list = m.list.length ? `<ul>${m.list.map((l) => `<li>${esc(l)}</li>`).join("")}</ul>` : "";
+    const options = (m.options && m.options.length)
+      ? `<div class="agent-options">${m.options.map((o) => `<button class="agent-opt-btn" data-cmd="${esc(o.command)}">${esc(o.label)}</button>`).join("")}</div>`
+      : "";
+    return `<div class="msg msg-agent${enterCls}"><span class="msg-av">AI</span><div class="msg-bubble">${formatAgentHtml(m.text)}${list}${options}${actions}</div></div>`;
+  };
+
+  const scrollAgentToBottom = () => {
+    const log = $("#agentLog");
+    if (!log) return;
+    requestAnimationFrame(() => {
+      log.scrollTo({ top: log.scrollHeight, behavior: "smooth" });
+    });
+  };
+
   const agentMsg = (role, text, extra = {}) => {
-    state.agent.push({
+    const item = {
       role,
       text,
       actions: extra.actions || [],
       list: extra.list || [],
       options: extra.options || [],
-    });
-    renderAgent();
+    };
+    const wasEmpty = state.agent.length === 0;
+    state.agent.push(item);
+
+    const log = $("#agentLog");
+    if (log) {
+      if (wasEmpty) log.innerHTML = "";
+      log.insertAdjacentHTML("beforeend", buildAgentMsgHtml(item, true));
+      scrollAgentToBottom();
+    }
+    countTo($("#agentCount"), state.agent.filter((m) => m.role === "agent").length);
   };
 
   const renderAgent = () => {
@@ -1127,33 +1219,22 @@
         <div class="msg msg-agent">
           <span class="msg-av">AI</span>
           <div class="msg-bubble">
-            Connected to the live AI recruitment backend. I search strictly inside each role's pool and suggest existing roles if one doesn't exist.<br>
-            <ul><li>“Shortlist candidates for Python ML Engineer”</li><li>“Shortlist candidates for SDE Intern”</li><li>“List open roles”</li><li>“List candidates with status Interview”</li></ul>
+            <p>Connected to the live AI recruitment assistant. Choose a quick question below or ask me to shortlist, rank, or schedule candidates for any open role.</p>
           </div>
         </div>`;
     } else {
-      log.innerHTML = state.agent.map((m) => {
-        if (m.role === "user") return `<div class="msg msg-user">${esc(m.text)}</div>`;
-        const actions = m.actions.length
-          ? `<div class="agent-actions">${m.actions.map((a) => `<span><i></i>${esc(a)}</span>`).join("")}</div>`
-          : "";
-        const list = m.list.length ? `<ul>${m.list.map((l) => `<li>${esc(l)}</li>`).join("")}</ul>` : "";
-        const options = (m.options && m.options.length)
-          ? `<div class="agent-options">${m.options.map((o) => `<button class="agent-opt-btn" data-cmd="${esc(o.command)}">${esc(o.label)}</button>`).join("")}</div>`
-          : "";
-        return `<div class="msg msg-agent"><span class="msg-av">AI</span><div class="msg-bubble">${formatAgentHtml(m.text)}${list}${options}${actions}</div></div>`;
-      }).join("");
+      log.innerHTML = state.agent.map((m) => buildAgentMsgHtml(m, false)).join("");
     }
     countTo($("#agentCount"), state.agent.filter((m) => m.role === "agent").length);
-    log.scrollTop = log.scrollHeight;
+    if (log) log.scrollTop = log.scrollHeight;
   };
 
   const showAgentTyping = () => {
     const el = document.createElement("div");
-    el.className = "msg msg-agent";
+    el.className = "msg msg-agent is-entering";
     el.innerHTML = `<span class="msg-av">AI</span><div class="msg-bubble"><div class="typing"><i></i><i></i><i></i></div></div>`;
     $("#agentLog").appendChild(el);
-    $("#agentLog").scrollTop = 1e6;
+    scrollAgentToBottom();
     return el;
   };
 
@@ -2060,51 +2141,37 @@
   });
   dz.addEventListener("keydown", (e) => { if (e.key === "Enter") $("#fileInput").click(); });
 
-  /* role-card spotlight (smooth 60fps RAF throttle) */
-  let roleGridRaf = null;
-  $("#roleGrid").addEventListener("mousemove", (e) => {
-    if (roleGridRaf) return;
-    const clientX = e.clientX;
-    const clientY = e.clientY;
-    const target = e.target;
-    roleGridRaf = requestAnimationFrame(() => {
-      roleGridRaf = null;
-      const card = target.closest(".role-card");
-      if (!card) return;
-      const r = card.getBoundingClientRect();
-      card.style.setProperty("--mx", `${((clientX - r.left) / r.width) * 100}%`);
-      card.style.setProperty("--my", `${((clientY - r.top) / r.height) * 100}%`);
-    });
-  });
-
-  /* cover preview parallax */
+  /* cover preview parallax & GPU cursor orb (single RAF loop, zero repaints) */
   const cp = $(".cp-window");
-  if (cp && window.matchMedia("(hover: hover)").matches) {
-    $("#cover").addEventListener("mousemove", (e) => {
-      const x = e.clientX / window.innerWidth - 0.5;
-      const y = e.clientY / window.innerHeight - 0.5;
-      cp.style.transform = `rotateY(${x * 5}deg) rotateX(${-y * 4}deg) translateY(${-y * 6}px)`;
-    });
-    $("#cover").addEventListener("mouseleave", () => { cp.style.transform = "none"; });
-  }
-
-  /* page-wide ambient cursor glow (60fps RAF-throttled) */
   const cursorGlow = $("#cursorGlow");
-  if (cursorGlow && window.matchMedia("(hover: hover)").matches) {
-    let glowRaf = null;
+  if (window.matchMedia("(hover: hover)").matches) {
+    let mouseRaf = null;
+    let lastX = -999;
+    let lastY = -999;
+    const isCover = () => !document.body.classList.contains("in-workspace");
+
     document.addEventListener("mousemove", (e) => {
-      if (glowRaf) return;
-      const x = e.clientX;
-      const y = e.clientY;
-      glowRaf = requestAnimationFrame(() => {
-        glowRaf = null;
-        cursorGlow.style.setProperty("--gx", `${x}px`);
-        cursorGlow.style.setProperty("--gy", `${y}px`);
-        cursorGlow.style.setProperty("--glow-on", "1");
+      lastX = e.clientX;
+      lastY = e.clientY;
+      if (mouseRaf) return;
+      mouseRaf = requestAnimationFrame(() => {
+        mouseRaf = null;
+        if (cursorGlow) {
+          const half = isCover() ? 220 : 55;
+          cursorGlow.style.transform = `translate3d(${lastX - half}px, ${lastY - half}px, 0)`;
+          cursorGlow.style.setProperty("--glow-on", "1");
+        }
+        if (cp && isCover()) {
+          const x = lastX / window.innerWidth - 0.5;
+          const y = lastY / window.innerHeight - 0.5;
+          cp.style.transform = `rotateY(${x * 4}deg) rotateX(${-y * 3}deg) translate3d(0, ${-y * 5}px, 0)`;
+        }
       });
     }, { passive: true });
+
     document.addEventListener("mouseleave", () => {
-      cursorGlow.style.setProperty("--glow-on", "0");
+      if (cursorGlow) cursorGlow.style.setProperty("--glow-on", "0");
+      if (cp) cp.style.transform = "none";
     });
   }
 
