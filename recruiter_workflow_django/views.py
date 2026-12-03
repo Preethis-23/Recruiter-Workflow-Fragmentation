@@ -4,7 +4,7 @@ import hashlib
 from datetime import datetime
 from typing import Optional
 
-from django.http import JsonResponse, HttpResponse, HttpResponseNotFound, HttpResponseBadRequest
+from django.http import JsonResponse, HttpResponse, HttpResponseNotFound, HttpResponseBadRequest, HttpResponseRedirect
 from django.views.decorators.csrf import csrf_exempt
 from django.conf import settings as django_settings
 
@@ -44,12 +44,8 @@ def _json_body(request):
 # ─── Index & Health ─────────────────────────────────────────────────────────
 
 def index_view(request):
-    """Serve the single page recruiter dashboard."""
-    index_file = os.path.join(django_settings.BASE_DIR, 'static', 'index.html')
-    if os.path.exists(index_file):
-        with open(index_file, 'r', encoding='utf-8') as f:
-            return HttpResponse(f.read(), content_type='text/html')
-    return HttpResponse("Recruiter Workflow API is running.", content_type='text/plain')
+    """Redirect root URL to the new workspace UI."""
+    return HttpResponseRedirect('/workspace/index.html')
 
 
 def health_check(request):
