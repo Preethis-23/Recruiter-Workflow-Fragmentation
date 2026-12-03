@@ -9,6 +9,7 @@ __pycache__/
 
 # Database
 *.db
+!recruiter_workflow.db
 *.sqlite3
 db.sqlite3
 
