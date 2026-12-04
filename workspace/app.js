@@ -104,6 +104,8 @@
     templates: seedTemplates(),
     emails: 0,
     agent: [],
+    agentSessionId: null,
+    agentSessions: [],
     view: "roles",
     filters: {
       roleSearch: "", dept: "", resumeSearch: "", candSearch: "",
@@ -1070,20 +1072,46 @@
   };
 
   /* ══════════ AGENT (Live Backend NLP Chatbox) ══════════ */
+  const findCandidateMatch = (name, sub = "", candId = "") => {
+    if (candId) {
+      const byId = candById(String(candId));
+      if (byId) return byId;
+    }
+    const cleanName = String(name || "").trim().toLowerCase();
+    const cleanSub = String(sub || "").trim().toLowerCase();
+    if (!cleanName) return null;
+    if (cleanSub) {
+      const exactWithSub = state.candidates.find((c) =>
+        c.name.toLowerCase() === cleanName &&
+        ((c.email && cleanSub.includes(c.email.toLowerCase())) ||
+         (roleTitle(c.roleId) && cleanSub.includes(roleTitle(c.roleId).toLowerCase())))
+      );
+      if (exactWithSub) return exactWithSub;
+    }
+    return (
+      state.candidates.find((c) => c.name.toLowerCase() === cleanName) ||
+      state.candidates.find((c) => c.name.toLowerCase().includes(cleanName) || cleanName.includes(c.name.toLowerCase())) ||
+      null
+    );
+  };
+
   const formatAgentHtml = (text = "") => {
     const lines = String(text).split(/\r?\n/);
     const html = [];
     let inList = false;
     let cards = [];
-    let candIdx = 0;
 
     const closeList = () => { if (inList) { html.push("</ul>"); inList = false; } };
     const openList = () => { if (!inList) { html.push("<ul>"); inList = true; } };
     const flushCards = () => {
       if (!cards.length) return;
       html.push(
-        `<div class="agent-cand-list">${cards.map((c, idx) => `
-          <div class="agent-cand-card" style="--ci:${idx}">
+        `<div class="agent-cand-list">${cards.map((c, idx) => {
+          const matched = findCandidateMatch(c.name, c.sub, c.candId);
+          const openAttr = matched ? ` data-open="${esc(matched.id)}" title="Click to view ${esc(matched.name)}'s profile"` : "";
+          const clickCls = matched ? " is-clickable" : "";
+          return `
+          <div class="agent-cand-card${clickCls}" style="--ci:${idx}"${openAttr}>
             <div class="agent-cand-head">
               <div class="agent-cand-title">
                 <b>${esc(c.name)}</b>
@@ -1094,14 +1122,23 @@
                 ${c.status ? `<span class="agent-cand-status">${esc(c.status)}</span>` : ""}
               </div>
             </div>
-            ${c.extras.length ? `<div class="agent-cand-extra">${c.extras.map((x) => `<div>${inlineFmt(x)}</div>`).join("")}</div>` : ""}
-          </div>`).join("")}</div>`
+            ${c.extras.length ? `<div class="agent-cand-extra">${c.extras.map((x) => `<div class="agent-cand-line">${inlineFmt(x, false)}</div>`).join("")}</div>` : ""}
+          </div>`;
+        }).join("")}</div>`
       );
       cards = [];
     };
 
-    const inlineFmt = (s) => esc(s)
-      .replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>")
+    const inlineFmt = (s, linkNames = true) => esc(s)
+      .replace(/\*\*([^*]+)\*\*/g, (_, inner) => {
+        if (linkNames) {
+          const matched = findCandidateMatch(inner);
+          if (matched) {
+            return `<button type="button" class="agent-cand-link" data-open="${esc(matched.id)}" title="Open ${esc(matched.name)}'s profile">${inner}</button>`;
+          }
+        }
+        return `<b>${inner}</b>`;
+      })
       .replace(/\*([^*]+)\*/g, "<em>$1</em>");
 
     const parseCandidateLine = (raw) => {
@@ -1112,37 +1149,62 @@
       const headPart = plain.split(/\s*[—\-|]\s*Match(?:\s+Score)?:/i)[0].trim();
       let name = headPart;
       let sub = "";
+      let candId = "";
       const paren = headPart.match(/^(.+?)\s*\(([^)]+)\)\s*$/);
       if (paren) {
         name = paren[1].trim();
         const inner = paren[2].trim();
-        sub = /^Candidate #\d+$/i.test(inner) ? "" : inner;
+        const cidMatch = inner.match(/^Candidate #(\d+)$/i);
+        if (cidMatch) candId = cidMatch[1];
+        else sub = inner;
       }
       return {
         name: name || "Candidate",
         sub,
+        candId,
         score: matchScore ? matchScore[1] : "",
         status: matchStatus ? matchStatus[1].trim() : "",
         extras: [],
       };
     };
 
+    const stripToolNoise = (s) => String(s || "")
+      .replace(/`?(?:send_candidate_email|generate_email|list_candidates|list_resumes|list_job_descriptions|hire_for_role|schedule_and_email_candidates|batch_decision_on_candidates|process_candidate|rank_candidates_for_jd|get_ranked_candidates|generate_candidate_summary|generate_interview_questions|update_candidate_status|create_job_description)`?/gi, "")
+      .replace(/\s*\(?\s*(?:using|via|with)\s+\.?\)?/gi, "")
+      .replace(/\(\s*\)/g, "")
+      .replace(/\s{2,}/g, " ")
+      .trim();
+
+    let inQuote = false;
+    const closeQuote = () => { if (inQuote) { html.push("</div>"); inQuote = false; } };
+    const openQuote = () => { if (!inQuote) { html.push('<div class="agent-quote">'); inQuote = true; } };
+
     for (const rawLine of lines) {
       const line = rawLine.trim();
       if (!line) {
         closeList();
+        closeQuote();
         continue;
       }
-      if (/^---+$/.test(line)) {
+      if (/^(?:---+|\*\*\*+)$/.test(line)) {
         closeList();
+        closeQuote();
         flushCards();
         html.push('<hr class="agent-rule" />');
         continue;
       }
+      if (/^>\s*/.test(line)) {
+        closeList();
+        flushCards();
+        openQuote();
+        const qText = line.replace(/^>\s*/, "").trim();
+        if (qText) html.push(`<p>${inlineFmt(stripToolNoise(qText))}</p>`);
+        continue;
+      }
+      closeQuote();
       const cand = parseCandidateLine(line);
       if (cand) {
         closeList();
-        candIdx += 1;
         cards.push(cand);
         continue;
       }
@@ -1159,19 +1221,21 @@
       flushCards();
       if (/^(?:[•*-]\s+)/.test(line)) {
         openList();
-        const cleaned = line.replace(/^[•*-]\s+/, "");
-        html.push(`<li><span>${inlineFmt(cleaned)}</span></li>`);
+        const cleaned = stripToolNoise(line.replace(/^[•*-]\s+/, ""));
+        if (cleaned) html.push(`<li><span>${inlineFmt(cleaned)}</span></li>`);
         continue;
       }
       closeList();
-      html.push(`<p>${inlineFmt(line)}</p>`);
+      const cleanLine = stripToolNoise(line);
+      if (cleanLine) html.push(`<p>${inlineFmt(cleanLine)}</p>`);
     }
     closeList();
+    closeQuote();
     flushCards();
     return html.join("");
   };
 
-  const buildAgentMsgHtml = (m, isEntering = false) => {
+  const buildAgentMsgHtml = (m, isEntering = false, msgIdx = null) => {
     const enterCls = isEntering ? " is-entering" : "";
     if (m.role === "user") return `<div class="msg msg-user${enterCls}">${esc(m.text)}</div>`;
     const actions = m.actions.length
@@ -1179,9 +1243,69 @@
       : "";
     const list = m.list.length ? `<ul>${m.list.map((l) => `<li>${esc(l)}</li>`).join("")}</ul>` : "";
     const options = (m.options && m.options.length)
-      ? `<div class="agent-options">${m.options.map((o) => `<button class="agent-opt-btn" data-cmd="${esc(o.command)}">${esc(o.label)}</button>`).join("")}</div>`
+      ? `<div class="agent-options">${m.options.map((o) => `<button class="agent-opt-btn" data-cmd="${esc(o.command)}"${o.rocket ? ' data-rocket="1"' : ""}>${esc(o.label)}</button>`).join("")}</div>`
       : "";
-    return `<div class="msg msg-agent${enterCls}"><span class="msg-av">AI</span><div class="msg-bubble">${formatAgentHtml(m.text)}${list}${options}${actions}</div></div>`;
+    const idxVal = msgIdx !== null ? msgIdx : Math.max(0, state.agent.indexOf(m));
+    const reportBtn = m.reported
+      ? `<div class="agent-msg-foot"><button type="button" class="agent-report-btn is-reported" title="Reported to developer log"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M20 6 9 17l-5-5"/></svg>Reported</button></div>`
+      : `<div class="agent-msg-foot"><button type="button" class="agent-report-btn" data-agent-report="${idxVal}" title="Report an issue with this reply"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/></svg>Report</button></div>`;
+    return `<div class="msg msg-agent${enterCls}"><span class="msg-av">AI</span><div class="msg-bubble">${formatAgentHtml(m.text)}${list}${options}${actions}${reportBtn}</div></div>`;
+  };
+
+  const renderAgentHistory = () => {
+    const listEl = $("#agentHistList");
+    if (!listEl) return;
+    if (!state.agentSessions.length) {
+      listEl.innerHTML = `<div class="agent-hist-empty">No past chats yet.</div>`;
+      return;
+    }
+    listEl.innerHTML = state.agentSessions.map((s) => `
+      <div class="agent-hist-item${String(state.agentSessionId) === String(s.id) ? " is-active" : ""}" data-agent-session="${s.id}" title="${esc(s.title)}">
+        <span class="agent-hist-title">${esc(s.title)}</span>
+        <button type="button" class="agent-hist-del" data-agent-del="${s.id}" title="Delete chat">×</button>
+      </div>`).join("");
+  };
+
+  const saveAgentSession = async () => {
+    if (!state.agent.length) return;
+    try {
+      const saved = await apiFetch("/agent/sessions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          session_id: state.agentSessionId,
+          messages: state.agent,
+        }),
+      });
+      state.agentSessionId = saved.id;
+      try { localStorage.setItem("rw_agent_session_id", String(saved.id)); } catch {}
+      const listRes = await apiFetch("/agent/sessions");
+      state.agentSessions = listRes.sessions || [];
+      renderAgentHistory();
+    } catch {
+      // silent background save
+    }
+  };
+
+  const loadAgentHistory = async () => {
+    try {
+      const listRes = await apiFetch("/agent/sessions");
+      state.agentSessions = listRes.sessions || [];
+      let savedId = null;
+      try { savedId = localStorage.getItem("rw_agent_session_id"); } catch {}
+      const targetId = savedId && state.agentSessions.some((s) => String(s.id) === String(savedId))
+        ? savedId
+        : (state.agentSessions[0] ? state.agentSessions[0].id : null);
+      if (targetId) {
+        const detail = await apiFetch(`/agent/sessions/${targetId}`);
+        state.agentSessionId = detail.id;
+        state.agent = detail.messages || [];
+        renderAgent();
+      }
+      renderAgentHistory();
+    } catch {
+      renderAgentHistory();
+    }
   };
 
   const scrollAgentToBottom = () => {
@@ -1203,10 +1327,12 @@
     const wasEmpty = state.agent.length === 0;
     state.agent.push(item);
 
+    const idx = state.agent.length - 1;
+
     const log = $("#agentLog");
     if (log) {
       if (wasEmpty) log.innerHTML = "";
-      log.insertAdjacentHTML("beforeend", buildAgentMsgHtml(item, true));
+      log.insertAdjacentHTML("beforeend", buildAgentMsgHtml(item, true, idx));
       scrollAgentToBottom();
     }
     countTo($("#agentCount"), state.agent.filter((m) => m.role === "agent").length);
@@ -1223,7 +1349,7 @@
           </div>
         </div>`;
     } else {
-      log.innerHTML = state.agent.map((m) => buildAgentMsgHtml(m, false)).join("");
+      log.innerHTML = state.agent.map((m, i) => buildAgentMsgHtml(m, false, i)).join("");
     }
     countTo($("#agentCount"), state.agent.filter((m) => m.role === "agent").length);
     if (log) log.scrollTop = log.scrollHeight;
@@ -1238,11 +1364,11 @@
     return el;
   };
 
-  const runAgent = async (raw) => {
+  const runAgent = async (raw, displayText = null) => {
     const cmd = raw.trim();
     if (!cmd) return;
     const historySnapshot = state.agent.slice(-6).map((m) => ({ role: m.role, text: m.text }));
-    agentMsg("user", cmd);
+    agentMsg("user", displayText || cmd);
     $("#agentInput").value = "";
     const typingEl = showAgentTyping();
     try {
@@ -1252,19 +1378,37 @@
         body: JSON.stringify({ instruction: cmd, history: historySnapshot }),
       });
       typingEl.remove();
-      const actionLabels = (data.actions || []).map((a) => {
-        const ok = a.result && a.result.success !== false;
-        return `${a.tool}${ok ? "" : " (failed)"}`;
-      });
+      const TOOL_LABELS = {
+        hire_for_role: "Shortlisted role pool",
+        list_candidates: "Searched candidate pool",
+        list_resumes: "Checked résumé repository",
+        list_job_descriptions: "Reviewed open roles",
+        generate_email: "Drafted email",
+        send_candidate_email: "Dispatched email",
+        schedule_and_email_candidates: "Scheduled & notified",
+        rank_candidates_for_jd: "Ranked candidates",
+        get_ranked_candidates: "Fetched ranked matches",
+        generate_candidate_summary: "Generated AI summary",
+        generate_interview_questions: "Prepared interview questions",
+        update_candidate_status: "Updated pipeline stage",
+        process_candidate: "Processed candidate pipeline",
+        create_job_description: "Created job role",
+      };
+      const actionLabels = (data.actions || [])
+        .filter((a) => a.result && a.result.success !== false)
+        .map((a) => TOOL_LABELS[a.tool] || String(a.tool).replace(/_/g, " "))
+        .filter((v, i, arr) => arr.indexOf(v) === i);
       agentMsg("agent", data.summary || "Task completed.", {
         actions: actionLabels,
         options: data.options || [],
       });
+      await saveAgentSession();
       await loadFromBackend();
       toast("Agent execution complete");
     } catch (err) {
       typingEl.remove();
       agentMsg("agent", `Error: ${err.message}`);
+      await saveAgentSession();
       toast(`Agent error: ${err.message}`, "warn");
     }
   };
@@ -1604,14 +1748,22 @@
   /* ══════════ CANDIDATE REPLY POPUP & 5-DAY CONVERSATION HISTORY ══════════ */
   let popupHiddenIds = new Set();
   let rpAutoTimer = null;
+  let rpFadeStartTimer = null;
   let rpActiveId = null;
   let rpHovering = false;
+  let rpTouched = false;
 
   const clearRpAutoTimer = () => {
+    if (rpFadeStartTimer) {
+      clearTimeout(rpFadeStartTimer);
+      rpFadeStartTimer = null;
+    }
     if (rpAutoTimer) {
       clearTimeout(rpAutoTimer);
       rpAutoTimer = null;
     }
+    const pop = $("#replyPopup");
+    if (pop) pop.classList.remove("is-fading");
   };
 
   const scheduleRpAutoVanish = (itemId) => {
@@ -1619,22 +1771,31 @@
     const pop = $("#replyPopup");
     if (!pop || !itemId) return;
     if (!$("#workspace")?.classList.contains("is-live")) return;
-    if (rpHovering) return;
+    if (rpHovering || rpTouched) return;
     const inp = $("#rpQuickInput");
     if (inp && (document.activeElement === inp || inp.value.trim())) return;
 
+    rpFadeStartTimer = setTimeout(() => {
+      rpFadeStartTimer = null;
+      if (!rpHovering && !rpTouched && pop.classList.contains("is-on")) {
+        pop.classList.add("is-fading");
+      }
+    }, 3000);
+
     rpAutoTimer = setTimeout(() => {
       rpAutoTimer = null;
-      if (rpHovering) return;
+      if (rpHovering || rpTouched) return;
       const curInp = $("#rpQuickInput");
       if (curInp && (document.activeElement === curInp || curInp.value.trim())) return;
       popupHiddenIds.add(String(itemId));
       state.replies.filter((r) => !r.is_read).forEach((r) => popupHiddenIds.add(String(r.id)));
       rpActiveId = null;
+      rpTouched = false;
+      pop.classList.remove("is-fading");
       pop.classList.remove("is-on");
       pop.setAttribute("aria-hidden", "true");
       setTimeout(() => { if (!pop.classList.contains("is-on")) pop.innerHTML = ""; }, 340);
-    }, 4000);
+    }, 12000);
   };
 
   const renderReplyHistoryMenu = () => {
@@ -1655,7 +1816,6 @@
   };
 
   const renderReplyPopup = (focusId = null) => {
-    clearRpAutoTimer();
     const unread = state.replies.filter((r) => !r.is_read);
     const badge = $("#tbReplyCount");
     if (badge) {
@@ -1671,7 +1831,9 @@
       : unread.find((r) => !popupHiddenIds.has(String(r.id)));
 
     if (!item) {
+      clearRpAutoTimer();
       rpActiveId = null;
+      rpTouched = false;
       pop.classList.remove("is-on");
       pop.setAttribute("aria-hidden", "true");
       setTimeout(() => { if (!pop.classList.contains("is-on")) pop.innerHTML = ""; }, 340);
@@ -1679,10 +1841,18 @@
     }
 
     const alreadyShowingSame = pop.classList.contains("is-on") && String(rpActiveId) === String(item.id);
+    if (alreadyShowingSame && !focusId) {
+      // Do not restart an active fade/countdown when background polling refreshes
+      return;
+    }
+    clearRpAutoTimer();
+    if (!alreadyShowingSame && !focusId) rpTouched = false;
+    if (focusId) rpTouched = true;
     rpActiveId = String(item.id);
     if (!alreadyShowingSame || focusId) {
       pop.innerHTML = `
         <div class="rp-card">
+          <div class="rp-resize" id="rpResizeHandle" title="Drag corner to resize"></div>
           <div class="rp-head">
             <div>
               <div class="rp-tag"><i></i>${item.is_read ? "Conversation" : "New reply"}</div>
@@ -1693,15 +1863,15 @@
           <div class="rp-body">${esc(item.body)}</div>
           ${item.recruiter_reply ? `<div class="rh-item-reply">You: ${esc(item.recruiter_reply)}</div>` : ""}
           <div class="rp-reply-box">
-            <input class="input" id="rpQuickInput" type="text" placeholder="Quick reply…" />
-            <button class="btn btn-dark btn-xs" data-rp-send="${item.id}">Reply</button>
+            <textarea class="input" id="rpQuickInput" rows="2" placeholder="Quick reply…"></textarea>
           </div>
           <div class="rp-actions">
             <div class="row-gap">
               ${item.candidate_id ? `<button class="btn btn-ghost btn-xs" data-open="${item.candidate_id}">Profile</button>` : ""}
               ${item.candidate_id ? `<button class="btn btn-ghost btn-xs" data-rp-book="${item.candidate_id}">Book</button>` : ""}
+              ${!item.is_read ? `<button class="btn btn-ghost btn-xs" data-rp-dismiss="${item.id}">Mark read</button>` : ""}
             </div>
-            ${!item.is_read ? `<button class="btn btn-ghost btn-xs" data-rp-dismiss="${item.id}">Mark read</button>` : ""}
+            <button class="btn btn-dark btn-xs rp-send-btn" data-rp-send="${item.id}">Reply</button>
           </div>
         </div>`;
     }
@@ -1716,6 +1886,17 @@
     try {
       const data = await apiFetch(`/email/replies${sync ? "?sync=1" : ""}`);
       state.replies = data.replies || [];
+      if (!focusId && rpActiveId && (rpTouched || $("#rpQuickInput")?.value.trim())) {
+        // Keep the active popup & user's typed text intact while updating bell count/history
+        const unread = state.replies.filter((r) => !r.is_read);
+        const badge = $("#tbReplyCount");
+        if (badge) {
+          badge.textContent = unread.length;
+          badge.classList.toggle("has-unread", unread.length > 0);
+        }
+        renderReplyHistoryMenu();
+        return;
+      }
       renderReplyPopup(focusId);
     } catch (err) {
       // silent background polling
@@ -1848,6 +2029,66 @@
       return;
     }
 
+    const agentDelBtn = t.closest("[data-agent-del]");
+    if (agentDelBtn) {
+      e.stopPropagation();
+      const sid = agentDelBtn.dataset.agentDel;
+      apiFetch(`/agent/sessions/${sid}`, { method: "DELETE" })
+        .then(() => {
+          state.agentSessions = state.agentSessions.filter((s) => String(s.id) !== String(sid));
+          if (String(state.agentSessionId) === String(sid)) {
+            state.agentSessionId = null;
+            state.agent = [];
+            try { localStorage.removeItem("rw_agent_session_id"); } catch {}
+            renderAgent();
+          }
+          renderAgentHistory();
+          toast("Chat deleted");
+        })
+        .catch(() => {});
+      return;
+    }
+
+    const agentSessBtn = t.closest("[data-agent-session]");
+    if (agentSessBtn) {
+      const sid = agentSessBtn.dataset.agentSession;
+      apiFetch(`/agent/sessions/${sid}`)
+        .then((detail) => {
+          state.agentSessionId = detail.id;
+          state.agent = detail.messages || [];
+          try { localStorage.setItem("rw_agent_session_id", String(detail.id)); } catch {}
+          renderAgent();
+          renderAgentHistory();
+        })
+        .catch((err) => toast(`Could not load chat: ${err.message}`, "warn"));
+      return;
+    }
+
+    const agentRepBtn = t.closest("[data-agent-report]");
+    if (agentRepBtn) {
+      const idx = Number(agentRepBtn.dataset.agentReport);
+      const msg = state.agent[idx];
+      if (!msg || msg.reported) return;
+      apiFetch("/agent/reports", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          session_id: state.agentSessionId,
+          reported_message: msg.text || "",
+          chat_history: state.agent,
+        }),
+      })
+        .then((res) => {
+          msg.reported = true;
+          saveAgentSession();
+          agentRepBtn.classList.add("is-reported");
+          agentRepBtn.innerHTML = `<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M20 6 9 17l-5-5"/></svg>Reported`;
+          toast(`Reported to developer log (#${res.report_id})`);
+        })
+        .catch((err) => toast(`Report failed: ${err.message}`, "warn"));
+      return;
+    }
+
     const rpHideBtn = t.closest("[data-rp-hide]");
     if (rpHideBtn) {
       popupHiddenIds.add(String(rpHideBtn.dataset.rpHide));
@@ -1873,6 +2114,89 @@
       return;
     }
 
+    const launchReplyRocket = (btn) => {
+      const bell = $("#tbReplies");
+      if (!btn || !bell) return;
+      const from = btn.getBoundingClientRect();
+      const to = bell.getBoundingClientRect();
+      const p0 = { x: from.left + from.width / 2, y: from.top + from.height / 2 };
+      const p3 = { x: to.left + to.width / 2, y: to.top + to.height / 2 };
+      const p1 = { x: Math.max(40, p0.x - 260), y: p0.y - 70 };
+      const p2 = { x: Math.max(60, p3.x - 210), y: Math.max(36, p3.y - 110) };
+
+      const rocket = document.createElement("div");
+      rocket.className = "rp-rocket";
+      rocket.innerHTML = `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09z"/><path d="m12 15-3-3a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.35 22.35 0 0 1-4 2z"/><path d="M9 12H4s.55-3.03 2-4c1.62-1.08 5 0 5 0"/><path d="M12 15v5s3.03-.55 4-2c1.08-1.62 0-5 0-5"/></svg>`;
+      document.body.appendChild(rocket);
+
+      const spawnSpark = (x, y, burst = false) => {
+        const sp = document.createElement("span");
+        sp.className = "rp-spark";
+        const size = burst ? 4 + Math.random() * 4 : 3 + Math.random() * 3.5;
+        sp.style.width = `${size}px`;
+        sp.style.height = `${size}px`;
+        sp.style.left = `${x - size / 2}px`;
+        sp.style.top = `${y - size / 2}px`;
+        document.body.appendChild(sp);
+        const angle = Math.random() * Math.PI * 2;
+        const dist = burst ? (14 + Math.random() * 20) : (6 + Math.random() * 12);
+        const tx = Math.cos(angle) * dist;
+        const ty = Math.sin(angle) * dist + (burst ? 0 : 4);
+        const anim = sp.animate(
+          [
+            { transform: "translate3d(0,0,0) scale(1)", opacity: 1 },
+            { transform: `translate3d(${tx}px, ${ty}px, 0) scale(0.1)`, opacity: 0 },
+          ],
+          { duration: burst ? 480 : 380, easing: "ease-out", fill: "forwards" }
+        );
+        anim.onfinish = () => sp.remove();
+      };
+
+      const cubicAt = (t) => {
+        const u = 1 - t;
+        const x = u * u * u * p0.x + 3 * u * u * t * p1.x + 3 * u * t * t * p2.x + t * t * t * p3.x;
+        const y = u * u * u * p0.y + 3 * u * u * t * p1.y + 3 * u * t * t * p2.y + t * t * t * p3.y;
+        const dx = 3 * u * u * (p1.x - p0.x) + 6 * u * t * (p2.x - p1.x) + 3 * t * t * (p3.x - p2.x);
+        const dy = 3 * u * u * (p1.y - p0.y) + 6 * u * t * (p2.y - p1.y) + 3 * t * t * (p3.y - p2.y);
+        return { x, y, dx, dy };
+      };
+
+      const duration = 1450;
+      const startTime = performance.now();
+      let lastSpark = 0;
+
+      const step = (now) => {
+        const raw = Math.min(1, (now - startTime) / duration);
+        // Smooth ease-in-out medium travel pace
+        const t = raw < 0.5 ? 2 * raw * raw : 1 - Math.pow(-2 * raw + 2, 2) / 2;
+        const { x, y, dx, dy } = cubicAt(t);
+        const deg = (Math.atan2(dy, dx) * 180) / Math.PI + 45;
+        const scale = raw < 0.12 ? 0.7 + raw * 3.5 : raw > 0.85 ? Math.max(0.32, 1.12 - (raw - 0.85) * 5.2) : 1.12;
+        const opacity = raw > 0.9 ? Math.max(0, 1 - (raw - 0.9) * 10) : 1;
+
+        rocket.style.transform = `translate3d(${x - 16}px, ${y - 16}px, 0) rotate(${deg}deg) scale(${scale})`;
+        rocket.style.opacity = String(opacity);
+
+        if (now - lastSpark >= 28 && raw < 0.94) {
+          lastSpark = now;
+          spawnSpark(x, y, false);
+        }
+
+        if (raw < 1) {
+          requestAnimationFrame(step);
+        } else {
+          rocket.remove();
+          for (let i = 0; i < 6; i++) spawnSpark(p3.x, p3.y, true);
+          bell.classList.remove("is-pinged");
+          void bell.offsetWidth;
+          bell.classList.add("is-pinged");
+          setTimeout(() => bell.classList.remove("is-pinged"), 560);
+        }
+      };
+
+      requestAnimationFrame(step);
+    };
+
     const rpSendBtn = t.closest("[data-rp-send]");
     if (rpSendBtn) {
       if (rpSendBtn.disabled) return;
@@ -1880,14 +2204,22 @@
       const msg = ($("#rpQuickInput")?.value || "").trim();
       if (!msg) return toast("Type a quick reply message first", "warn");
       rpSendBtn.disabled = true;
-      rpSendBtn.textContent = "Queuing…";
+      rpSendBtn.classList.add("is-launching");
+      launchReplyRocket(rpSendBtn);
       apiFetch(`/email/replies/${rid}/reply`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ message: msg }),
       })
-        .then(() => { toast("Reply queued in background"); return fetchReplies(false, rid); })
-        .catch((err) => { rpSendBtn.disabled = false; rpSendBtn.textContent = "Reply"; toast(`Reply failed: ${err.message}`, "warn"); });
+        .then(() => {
+          toast("Reply queued in background");
+          setTimeout(() => fetchReplies(false, rid), 1100);
+        })
+        .catch((err) => {
+          rpSendBtn.disabled = false;
+          rpSendBtn.classList.remove("is-launching");
+          toast(`Reply failed: ${err.message}`, "warn");
+        });
       return;
     }
 
@@ -1978,7 +2310,29 @@
     }
 
     const chip = t.closest("[data-cmd]");
-    if (chip) { runAgent(chip.dataset.cmd); return; }
+    if (chip) {
+      const cmd = chip.dataset.cmd || "";
+      const isRocket = chip.dataset.rocket === "1" || /^Confirm\s+(?:send\s+drafted\s+email|and\s+send\s+emails)/i.test(cmd);
+      const optsWrap = chip.closest(".agent-options");
+      // Clear options on that message in state so saved/reloaded history doesn't show stale buttons
+      state.agent.forEach((m) => { if (m.options && m.options.length) m.options = []; });
+      if (isRocket) {
+        chip.disabled = true;
+        chip.classList.add("is-launching");
+        launchReplyRocket(chip);
+        if (optsWrap) {
+          Array.from(optsWrap.querySelectorAll(".agent-opt-btn")).forEach((b) => {
+            if (b !== chip) b.style.display = "none";
+          });
+          setTimeout(() => optsWrap.remove(), 180);
+        }
+        runAgent(cmd, chip.textContent.trim());
+      } else {
+        if (optsWrap) optsWrap.remove();
+        runAgent(cmd);
+      }
+      return;
+    }
 
     const sortTh = t.closest("th[data-sort]");
     if (sortTh) {
@@ -2048,7 +2402,15 @@
       case "cal-next": state.cal.cursor = new Date(state.cal.cursor.getFullYear(), state.cal.cursor.getMonth() + 1, 1); renderCalendar(); break;
       case "cal-today": state.cal.cursor = new Date(); state.cal.selected = isoDate(new Date()); renderCalendar(); break;
       case "agent-send": runAgent($("#agentInput").value); break;
-      case "agent-clear": state.agent = []; renderAgent(); toast("Conversation cleared"); break;
+      case "agent-new":
+      case "agent-clear":
+        state.agent = [];
+        state.agentSessionId = null;
+        try { localStorage.removeItem("rw_agent_session_id"); } catch {}
+        renderAgent();
+        renderAgentHistory();
+        toast(act === "agent-new" ? "Started new chat" : "Conversation cleared");
+        break;
       case "dr-prev": stepRound(-1); break;
       case "dr-next": stepRound(1); break;
       case "dr-save-eval": saveEval(); break;
@@ -2175,21 +2537,55 @@
     });
   }
 
-  /* reply popup hover/focus pause -> resume 4s auto-vanish when left untouched */
+  /* reply popup hover/focus/input pause -> once touched, never auto-vanish */
   const rpBox = $("#replyPopup");
   if (rpBox) {
     rpBox.addEventListener("mouseenter", () => { rpHovering = true; clearRpAutoTimer(); });
     rpBox.addEventListener("mouseleave", () => {
       rpHovering = false;
-      if (rpActiveId) scheduleRpAutoVanish(rpActiveId);
+      if (rpActiveId && !rpTouched) scheduleRpAutoVanish(rpActiveId);
     });
-    rpBox.addEventListener("focusin", () => clearRpAutoTimer());
-    rpBox.addEventListener("focusout", () => {
-      setTimeout(() => {
-        if (!rpBox.contains(document.activeElement) && rpActiveId) scheduleRpAutoVanish(rpActiveId);
-      }, 60);
+    rpBox.addEventListener("mousedown", () => { rpTouched = true; clearRpAutoTimer(); });
+    rpBox.addEventListener("focusin", () => { rpTouched = true; clearRpAutoTimer(); });
+    rpBox.addEventListener("input", () => { rpTouched = true; clearRpAutoTimer(); });
+    rpBox.addEventListener("keydown", (e) => {
+      if (e.target.id === "rpQuickInput" && e.key === "Enter" && !e.shiftKey) {
+        e.preventDefault();
+        $("[data-rp-send]", rpBox)?.click();
+      }
     });
-    rpBox.addEventListener("input", () => clearRpAutoTimer());
+
+    /* Top-left corner drag-to-resize for reply popup */
+    let rpResizing = false;
+    let startX = 0, startY = 0, startW = 0, startH = 0;
+    rpBox.addEventListener("mousedown", (e) => {
+      if (!e.target.closest("#rpResizeHandle")) return;
+      const card = $(".rp-card", rpBox);
+      if (!card) return;
+      e.preventDefault();
+      rpResizing = true;
+      rpHovering = true;
+      clearRpAutoTimer();
+      startX = e.clientX;
+      startY = e.clientY;
+      startW = rpBox.getBoundingClientRect().width;
+      startH = card.getBoundingClientRect().height;
+      document.body.style.userSelect = "none";
+    });
+    document.addEventListener("mousemove", (e) => {
+      if (!rpResizing) return;
+      const card = $(".rp-card", rpBox);
+      if (!card) return;
+      const newW = Math.min(Math.max(270, startW + (startX - e.clientX)), Math.min(620, window.innerWidth - 32));
+      const newH = Math.min(Math.max(195, startH + (startY - e.clientY)), window.innerHeight - 48);
+      rpBox.style.width = `${newW}px`;
+      card.style.height = `${newH}px`;
+    }, { passive: true });
+    document.addEventListener("mouseup", () => {
+      if (!rpResizing) return;
+      rpResizing = false;
+      document.body.style.userSelect = "";
+    });
   }
 
   window.addEventListener("resize", revealDrawerRail);
@@ -2198,8 +2594,10 @@
   document.body.style.overflow = "hidden";
   renderAll();
   renderAgent();
+  renderAgentHistory();
   upgradeSelects();
   loadFromBackend();
+  loadAgentHistory();
   fetchReplies(true, null);
   setInterval(() => fetchReplies(true, null), 25000);
   $("#drSlotDate").value = isoDate(addDays(2));

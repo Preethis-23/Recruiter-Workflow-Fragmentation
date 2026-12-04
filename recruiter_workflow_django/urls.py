@@ -72,6 +72,12 @@ urlpatterns = [
     path('agent/pipeline/<int:jd_id>/', views.agent_pipeline_view, name='agent_pipeline_slash'),
     path('agent/tools', views.agent_tools_view, name='agent_tools'),
     path('agent/tools/', views.agent_tools_view, name='agent_tools_slash'),
+    path('agent/sessions', views.agent_sessions_collection, name='agent_sessions'),
+    path('agent/sessions/', views.agent_sessions_collection, name='agent_sessions_slash'),
+    path('agent/sessions/<int:session_id>', views.agent_session_detail, name='agent_session_detail'),
+    path('agent/sessions/<int:session_id>/', views.agent_session_detail, name='agent_session_detail_slash'),
+    path('agent/reports', views.agent_reports_collection, name='agent_reports'),
+    path('agent/reports/', views.agent_reports_collection, name='agent_reports_slash'),
 
     # Tasks (Celery Status)
     path('tasks/<str:task_id>', views.celery_task_status, name='celery_task_status'),

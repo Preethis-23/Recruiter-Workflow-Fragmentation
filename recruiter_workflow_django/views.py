@@ -11,7 +11,7 @@ from django.conf import settings as django_settings
 from sqlalchemy.orm import joinedload
 from recruiter_workflow.config import settings
 from recruiter_workflow.database import SessionLocal
-from recruiter_workflow.models import JobDescription, Resume, Candidate, RecruitmentStage, Meeting, CandidateReply
+from recruiter_workflow.models import JobDescription, Resume, Candidate, RecruitmentStage, Meeting, CandidateReply, AgentChatSession, PlatformErrorReport
 from recruiter_workflow.schemas import (
     JobDescriptionCreate,
     JobDescriptionUpdate,
@@ -1418,4 +1418,140 @@ def resume_file_download(request, resume_id: int):
         return response
     finally:
         db.close()
+
+
+# ─── Agent Chat History & Error Reports ─────────────────────────────────────
+
+@csrf_exempt
+def agent_sessions_collection(request):
+    """List saved agent chat sessions (GET) or create/update a session (POST)."""
+    db = _get_db()
+    try:
+        if request.method == 'GET':
+            sessions = db.query(AgentChatSession).order_by(AgentChatSession.updated_at.desc()).limit(50).all()
+            out = []
+            for s in sessions:
+                try:
+                    msgs = json.loads(s.messages_json or '[]')
+                except Exception:
+                    msgs = []
+                out.append({
+                    'id': s.id,
+                    'title': s.title or 'New conversation',
+                    'message_count': len(msgs),
+                    'updated_at': s.updated_at.isoformat() if s.updated_at else None,
+                })
+            return JsonResponse({'sessions': out})
+
+        if request.method == 'POST':
+            data = _json_body(request)
+            sid = data.get('session_id')
+            messages = data.get('messages') or []
+            title = (data.get('title') or '').strip()
+            if not title:
+                first_user = next((m.get('text', '') for m in messages if m.get('role') == 'user' and m.get('text')), '')
+                title = (first_user[:58] + '…') if len(first_user) > 58 else (first_user or 'New conversation')
+
+            session_obj = db.query(AgentChatSession).filter(AgentChatSession.id == int(sid)).first() if sid else None
+            if session_obj:
+                session_obj.title = title
+                session_obj.messages_json = json.dumps(messages, default=str)
+                session_obj.updated_at = datetime.utcnow()
+            else:
+                session_obj = AgentChatSession(
+                    title=title,
+                    messages_json=json.dumps(messages, default=str),
+                )
+                db.add(session_obj)
+            db.commit()
+            db.refresh(session_obj)
+            return JsonResponse({
+                'id': session_obj.id,
+                'title': session_obj.title,
+                'messages': messages,
+                'updated_at': session_obj.updated_at.isoformat() if session_obj.updated_at else None,
+            })
+
+        return JsonResponse({'detail': 'Method not allowed'}, status=405)
+    finally:
+        db.close()
+
+
+@csrf_exempt
+def agent_session_detail(request, session_id: int):
+    """Fetch (GET) or delete (DELETE) a specific saved agent chat session."""
+    db = _get_db()
+    try:
+        session_obj = db.query(AgentChatSession).filter(AgentChatSession.id == session_id).first()
+        if not session_obj:
+            return JsonResponse({'detail': 'Chat session not found'}, status=404)
+
+        if request.method == 'GET':
+            try:
+                msgs = json.loads(session_obj.messages_json or '[]')
+            except Exception:
+                msgs = []
+            return JsonResponse({
+                'id': session_obj.id,
+                'title': session_obj.title,
+                'messages': msgs,
+                'updated_at': session_obj.updated_at.isoformat() if session_obj.updated_at else None,
+            })
+
+        if request.method == 'DELETE':
+            db.delete(session_obj)
+            db.commit()
+            return JsonResponse({'success': True})
+
+        return JsonResponse({'detail': 'Method not allowed'}, status=405)
+    finally:
+        db.close()
+
+
+@csrf_exempt
+def agent_reports_collection(request):
+    """List reported platform errors (GET) or save a new error report with full chat history (POST)."""
+    db = _get_db()
+    try:
+        if request.method == 'GET':
+            reports = db.query(PlatformErrorReport).order_by(PlatformErrorReport.created_at.desc()).limit(100).all()
+            out = []
+            for r in reports:
+                try:
+                    hist = json.loads(r.chat_history_json or '[]')
+                except Exception:
+                    hist = []
+                out.append({
+                    'id': r.id,
+                    'session_id': r.session_id,
+                    'reported_message': r.reported_message,
+                    'chat_history': hist,
+                    'note': r.note,
+                    'status': r.status,
+                    'created_at': r.created_at.isoformat() if r.created_at else None,
+                })
+            return JsonResponse({'reports': out})
+
+        if request.method == 'POST':
+            data = _json_body(request)
+            reported_msg = (data.get('reported_message') or '').strip()
+            chat_history = data.get('chat_history') or []
+            if not reported_msg and not chat_history:
+                return JsonResponse({'detail': 'Missing reported_message or chat_history'}, status=400)
+            rep = PlatformErrorReport(
+                session_id=int(data['session_id']) if data.get('session_id') else None,
+                reported_message=reported_msg or '(full chat report)',
+                chat_history_json=json.dumps(chat_history, default=str),
+                note=(data.get('note') or '').strip() or None,
+                status='open',
+            )
+            db.add(rep)
+            db.commit()
+            db.refresh(rep)
+            return JsonResponse({'success': True, 'report_id': rep.id, 'status': rep.status}, status=201)
+
+        return JsonResponse({'detail': 'Method not allowed'}, status=405)
+    finally:
+        db.close()
+
 
