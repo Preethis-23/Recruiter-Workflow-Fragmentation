@@ -1745,58 +1745,14 @@
       });
   };
 
-  /* ══════════ CANDIDATE REPLY POPUP & 5-DAY CONVERSATION HISTORY ══════════ */
+  /* ══════════ CANDIDATE REPLY IN SIDEBAR & 5-DAY HISTORY ══════════ */
   let popupHiddenIds = new Set();
-  let rpAutoTimer = null;
-  let rpFadeStartTimer = null;
+  let repliesBaselineLoaded = false;
   let rpActiveId = null;
-  let rpHovering = false;
   let rpTouched = false;
 
-  const clearRpAutoTimer = () => {
-    if (rpFadeStartTimer) {
-      clearTimeout(rpFadeStartTimer);
-      rpFadeStartTimer = null;
-    }
-    if (rpAutoTimer) {
-      clearTimeout(rpAutoTimer);
-      rpAutoTimer = null;
-    }
-    const pop = $("#replyPopup");
-    if (pop) pop.classList.remove("is-fading");
-  };
-
-  const scheduleRpAutoVanish = (itemId) => {
-    clearRpAutoTimer();
-    const pop = $("#replyPopup");
-    if (!pop || !itemId) return;
-    if (!$("#workspace")?.classList.contains("is-live")) return;
-    if (rpHovering || rpTouched) return;
-    const inp = $("#rpQuickInput");
-    if (inp && (document.activeElement === inp || inp.value.trim())) return;
-
-    rpFadeStartTimer = setTimeout(() => {
-      rpFadeStartTimer = null;
-      if (!rpHovering && !rpTouched && pop.classList.contains("is-on")) {
-        pop.classList.add("is-fading");
-      }
-    }, 3000);
-
-    rpAutoTimer = setTimeout(() => {
-      rpAutoTimer = null;
-      if (rpHovering || rpTouched) return;
-      const curInp = $("#rpQuickInput");
-      if (curInp && (document.activeElement === curInp || curInp.value.trim())) return;
-      popupHiddenIds.add(String(itemId));
-      state.replies.filter((r) => !r.is_read).forEach((r) => popupHiddenIds.add(String(r.id)));
-      rpActiveId = null;
-      rpTouched = false;
-      pop.classList.remove("is-fading");
-      pop.classList.remove("is-on");
-      pop.setAttribute("aria-hidden", "true");
-      setTimeout(() => { if (!pop.classList.contains("is-on")) pop.innerHTML = ""; }, 340);
-    }, 12000);
-  };
+  const clearRpAutoTimer = () => {};
+  const scheduleRpAutoVanish = () => {};
 
   const renderReplyHistoryMenu = () => {
     const menu = $("#replyHistoryMenu");
@@ -1824,68 +1780,61 @@
     }
     renderReplyHistoryMenu();
 
-    const pop = $("#replyPopup");
+    const pop = $("#sideReply");
     if (!pop) return;
     const item = focusId
       ? state.replies.find((r) => String(r.id) === String(focusId))
       : unread.find((r) => !popupHiddenIds.has(String(r.id)));
 
     if (!item) {
-      clearRpAutoTimer();
       rpActiveId = null;
       rpTouched = false;
       pop.classList.remove("is-on");
       pop.setAttribute("aria-hidden", "true");
-      setTimeout(() => { if (!pop.classList.contains("is-on")) pop.innerHTML = ""; }, 340);
+      pop.innerHTML = "";
       return;
     }
 
     const alreadyShowingSame = pop.classList.contains("is-on") && String(rpActiveId) === String(item.id);
-    if (alreadyShowingSame && !focusId) {
-      // Do not restart an active fade/countdown when background polling refreshes
-      return;
-    }
-    clearRpAutoTimer();
-    if (!alreadyShowingSame && !focusId) rpTouched = false;
-    if (focusId) rpTouched = true;
+    if (alreadyShowingSame && !focusId) return;
+    rpTouched = false;
     rpActiveId = String(item.id);
-    if (!alreadyShowingSame || focusId) {
-      pop.innerHTML = `
-        <div class="rp-card">
-          <div class="rp-resize" id="rpResizeHandle" title="Drag corner to resize"></div>
-          <div class="rp-head">
-            <div>
-              <div class="rp-tag"><i></i>${item.is_read ? "Conversation" : "New reply"}</div>
-              <div class="rp-title">${esc(item.candidate_name)} · ${esc(item.role_title)}</div>
-            </div>
-            <button class="icon-btn" data-rp-hide="${item.id}" title="Minimize (stays unread in history)"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+    pop.innerHTML = `
+      <div class="sr-card">
+        <div class="sr-head">
+          <div>
+            <div class="sr-tag"><i></i>${item.is_read ? "Conversation" : "New reply"}</div>
+            <div class="sr-title">${esc(item.candidate_name)} · ${esc(item.role_title)}</div>
           </div>
-          <div class="rp-body">${esc(item.body)}</div>
-          ${item.recruiter_reply ? `<div class="rh-item-reply">You: ${esc(item.recruiter_reply)}</div>` : ""}
-          <div class="rp-reply-box">
-            <textarea class="input" id="rpQuickInput" rows="2" placeholder="Quick reply…"></textarea>
-          </div>
-          <div class="rp-actions">
+          <button class="sr-close" data-rp-hide="${item.id}" title="Dismiss (stays in notification history)">
+            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18M6 6l12 12"/></svg>
+          </button>
+        </div>
+        <div class="sr-body">${esc(item.body)}</div>
+        <div class="sr-reply-box">
+          <textarea id="rpQuickInput" rows="2" placeholder="Reply to ${esc(item.candidate_name)}…"></textarea>
+          <div class="sr-actions">
             <div class="row-gap">
-              ${item.candidate_id ? `<button class="btn btn-ghost btn-xs" data-open="${item.candidate_id}">Profile</button>` : ""}
-              ${item.candidate_id ? `<button class="btn btn-ghost btn-xs" data-rp-book="${item.candidate_id}">Book</button>` : ""}
-              ${!item.is_read ? `<button class="btn btn-ghost btn-xs" data-rp-dismiss="${item.id}">Mark read</button>` : ""}
+              ${item.candidate_id ? `<button class="sr-link" data-open="${item.candidate_id}">Profile</button>` : ""}
+              ${!item.is_read ? `<button class="sr-link" data-rp-dismiss="${item.id}">Mark read</button>` : ""}
             </div>
-            <button class="btn btn-dark btn-xs rp-send-btn" data-rp-send="${item.id}">Reply</button>
+            <button class="sr-send" data-rp-send="${item.id}">Reply</button>
           </div>
-        </div>`;
-    }
-    requestAnimationFrame(() => {
-      pop.classList.add("is-on");
-      pop.setAttribute("aria-hidden", "false");
-    });
-    scheduleRpAutoVanish(item.id);
+        </div>
+      </div>`;
+    pop.classList.add("is-on");
+    pop.setAttribute("aria-hidden", "false");
   };
 
   const fetchReplies = async (sync = false, focusId = null) => {
     try {
       const data = await apiFetch(`/email/replies${sync ? "?sync=1" : ""}`);
       state.replies = data.replies || [];
+      // On first load/sign-in, baseline all existing replies so old DB messages stay in notification box
+      if (!repliesBaselineLoaded && !focusId) {
+        repliesBaselineLoaded = true;
+        state.replies.forEach((r) => popupHiddenIds.add(String(r.id)));
+      }
       if (!focusId && rpActiveId && (rpTouched || $("#rpQuickInput")?.value.trim())) {
         // Keep the active popup & user's typed text intact while updating bell count/history
         const unread = state.replies.filter((r) => !r.is_read);
@@ -2075,7 +2024,7 @@
         body: JSON.stringify({
           session_id: state.agentSessionId,
           reported_message: msg.text || "",
-          chat_history: state.agent,
+          chat_history: state.agent.slice(0, idx + 1),
         }),
       })
         .then((res) => {
@@ -2213,7 +2162,9 @@
       })
         .then(() => {
           toast("Reply queued in background");
-          setTimeout(() => fetchReplies(false, rid), 1100);
+          popupHiddenIds.add(String(rid));
+          renderReplyPopup(null);
+          fetchReplies(false, null);
         })
         .catch((err) => {
           rpSendBtn.disabled = false;

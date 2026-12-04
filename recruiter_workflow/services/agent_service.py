@@ -698,6 +698,7 @@ _RECRUITMENT_SCOPE_RE = re.compile(
     r"bench|pipeline|shortlist(?:ed|ing)?|rank(?:ing|ed|s)?|match(?:es|ing)?|score(?:s)?|"
     r"screen(?:ing)?|interview(?:s|ed|ing)?|schedul(?:e|ed|ing)|reschedul(?:e|ed|ing)|"
     r"calendar|slot(?:s)?|meeting(?:s)?|meet(?:s)?|email(?:s|ed|ing)?|mail(?:s)?|outreach|"
+    r"send|sending|draft|write|notify|invite|remind|ask|tell|"
     r"repl(?:y|ies)|offer(?:s|ed)?|reject(?:ed|ion|s)?|skill(?:s)?|tech\s*stack|"
     r"experience|education|college|university|degree|gpa|cgpa|project(?:s)?|github|linkedin|"
     r"contact|phone|mobile|number|call|reach|detail(?:s)?|profile|info|background|"
@@ -776,7 +777,7 @@ def _is_recruitment_instruction(instruction: str, history: Optional[list[dict]] 
         return True
     if _matches_workspace_entity(text, db):
         return True
-    if history and _FOLLOWUP_CONFIRM_RE.match(text):
+    if history:
         return True
     return False
 
@@ -954,14 +955,18 @@ def execute_agent(instruction: str, db: Session, history: Optional[list[dict]] =
         if not tool_calls:
             logger.info(f"Agent completed after {iteration + 1} iterations")
             
-            # If we have no actions and no content, provide a helpful response
-            if not actions_log and not content:
-                content = _generate_fallback_response(instruction, db)
-            elif actions_log and not content:
-                # Synthesize deterministic summary if LLM returned empty after tool calls
-                hire_action = next((a for a in reversed(actions_log) if a["tool"] == "hire_for_role" and a["result"].get("success")), None)
-                if hire_action:
-                    content = _format_hire_workflow_summary(hire_action["result"])
+            if content and (content.strip().startswith("```json") or '"tool_call"' in content or content.strip() in ("{}", "[]", "null")):
+                content = ""
+            if not content:
+                if not actions_log:
+                    content = _generate_fallback_response(instruction, db)
+                else:
+                    hire_action = next((a for a in reversed(actions_log) if a["tool"] == "hire_for_role" and a["result"].get("success")), None)
+                    if hire_action:
+                        content = _format_hire_workflow_summary(hire_action["result"])
+                    else:
+                        last = actions_log[-1]
+                        content = f"Completed **{last['tool'].replace('_', ' ')}**."
             
             return {
                 "success": True,
@@ -1040,10 +1045,12 @@ def execute_agent(instruction: str, db: Session, history: Optional[list[dict]] =
                 action_options = result.get("options", [])
             elif tool_name == "generate_email" and isinstance(result, dict) and result.get("success"):
                 cid = result.get("candidate_id")
+                cname = result.get("candidate_name") or "Candidate"
+                remail = result.get("recipient_email") or ""
                 subj = result.get("subject", "")
                 body = result.get("body", "")
-                if cid and subj and body:
-                    action_options = [
+                opts = (
+                    [
                         {
                             "label": "Yes, send this email",
                             "command": f"Confirm send drafted email #{cid} || {subj} || {body}",
@@ -1054,6 +1061,23 @@ def execute_agent(instruction: str, db: Session, history: Optional[list[dict]] =
                             "command": f"Rewrite the drafted email for candidate #{cid} in a fresher, more engaging tone and show the updated preview",
                         },
                     ]
+                    if cid and subj and body else []
+                )
+                to_line = f"**To:** {cname}" + (f" ({remail})" if remail else "")
+                preview_text = (
+                    f"{to_line}\n"
+                    f"**Subject:** {subj}\n\n"
+                    f"{body}\n\n---\n"
+                    "**Should I send this email?**"
+                )
+                return {
+                    "success": True,
+                    "summary": preview_text,
+                    "actions": actions_log,
+                    "iterations": iteration + 1,
+                    "shortlisted_candidates": shortlisted_candidates,
+                    "options": opts,
+                }
             elif isinstance(result, dict) and result.get("options"):
                 action_options = result.get("options", [])
             
